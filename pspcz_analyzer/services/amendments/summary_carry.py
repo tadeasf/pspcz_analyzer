@@ -8,9 +8,10 @@ from pspcz_analyzer.models.amendment_models import BillAmendmentData
 def carry_summaries(
     bills: list[BillAmendmentData], previous: dict[tuple[int, int], BillAmendmentData]
 ) -> int:
-    """Copy summaries from the previous run onto letters whose text did not change.
+    """Copy summaries from the previous run: the bill's, and letters whose text did not change.
 
-    A rerun then only sends new or changed letters to the LLM.
+    A rerun then only sends new or changed letters to the LLM, and does not
+    summarize the bill text again.
 
     Args:
         bills: Freshly parsed bills (updated in place).
@@ -24,6 +25,8 @@ def carry_summaries(
         old = previous.get((bill.schuze, bill.bod))
         if not old:
             continue
+        if old.bill_summary and not bill.bill_summary:
+            bill.bill_summary, bill.bill_summary_en = old.bill_summary, old.bill_summary_en
         by_letter = {(a.letter, a.amendment_text): a for a in old.amendments if a.summary}
         for amend in bill.amendments:
             prev = by_letter.get((amend.letter, amend.amendment_text))

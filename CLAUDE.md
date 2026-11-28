@@ -66,6 +66,7 @@ Environment variables are loaded from `.env` via `python-dotenv` (see `.env.exam
 - `STENO_NEGATIVE_CACHE_TTL` — seconds a missing steno page (HTTP 404) stays negatively cached (default: `604800` = 7 days; only 404s are cached — timeouts/5xx always retry)
 - `STENO_RECHECK_UNAUTHORIZED_DAYS` / `STENO_RECHECK_AUTHORIZED_DAYS` / `STENO_RECHECK_FINAL_DAYS` - days until a cached steno sub-page is fetched again, by its psp.cz state: unauthorized, authorized but not proofread, final (defaults: `1` / `14` / `90`)
 - `COMPUTE_POOL_WORKERS` — thread-pool size behind `run_with_timeout` (default: `0` = Python's `min(32, cpu_count + 4)`; previously hard-coded to 2)
+- `ELASTIC_URL` / `ELASTIC_API_KEY` / `ELASTIC_INDEX` / `ELASTIC_TIMEOUT` - Elasticsearch 7.17 full-text search (defaults: empty = off / empty = no auth header / `pspcz` / `3` s); see "Full-text search"
 - `ANALYSIS_CACHE_MAX_ENTRIES` — max analysis cache entries before LRU eviction (default: `512`)
 
 ## Architecture
@@ -111,6 +112,23 @@ Password-protected admin interface (bcrypt auth + session cookies):
 - **`admin/routes.py`** — Dashboard, config editor, log streaming, pipeline control
 - **`admin/auth.py`** — `AdminAuthMiddleware` with IP whitelist + session management
 - **`admin/log_stream.py`** — Real-time log broadcasting via SSE
+- **`admin/queue_routes.py`** - Period queue card (pipelines page + dashboard) and the LLM issues alert
+
+### Period queue (`services/period_queue.py`)
+
+`DataService.queue` runs checked periods (pipelines page: periods 10 and 9 checked by default, "Complete history" checks all) through the full tisk -> amendment chain one at a time, newest first (`DataService.run_full_period` from `services/period_runs.py`: loads the period, awaits both pipelines, unloads periods other than the default). State is `pipeline_queue.json` in the cache dir (`pending`, `done`, `current`, `paused`, `note`), so it survives restarts (`ensure_running()` in the backend lifespan continues an unpaused queue). Before each period the queue waits while `pipelines_busy()` (daily refresh lock or any tisk/amendment run). The daily refresh's `cancel_all` interrupts the running period, which stays queued ("cancelled") and runs again afterwards, reusing what is cached. Pause cancels the running period the same way. A failed period (`TiskPipelineService.last_result`, amendment progress status) pauses the queue with a note. Periods that `coverage` reports complete are skipped; `add()` appends periods (coverage table "Fill missing" / "Queue all incomplete").
+
+### Coverage (`services/coverage.py`)
+
+Per period, from cache files only (no period load, no LLM): texts from PDF, topics + summary, AI briefs of bills, version diff pairs (picked like `version_service`, `VERSION_DIFF_MAX_PAIRS`), vote questions from steno, amendment letter summaries, each `done / total`. `missing` counts only work a pipeline run can do; what the parsers cannot do is a handler note instead (PDF without a text layer = scan, needs OCR; steno crawled but no vote matched, or no third reading found = older steno format). Shown on the admin pipelines page (`/admin/partials/coverage`) with the period's open LLM issues.
+
+### No repeated LLM work for amendments
+
+`carry_summaries` copies the bill summary and the summaries of unchanged letters from the previous run; `_summarize_bill` keeps a carried bill summary (`kept`), and `_summarize_per_amendment` sends only letters without a summary to the LLM, leaving summarized ones (and their warning flag) untouched.
+
+### LLM issues (`services/llm_issues.py`)
+
+Every LLM stage that skips the LLM because `is_available()` is false (classification, topic consolidation, briefs, vote steno, version diffs, amendment summaries), and every pipeline stopped by `LLMUnavailable`, records `{period}:{pipeline_type}` in `llm_issues.json`, with the admin pipeline that redoes it (`RETRY_PIPELINE`: `tisk_classify`, `tisk_diffs`, `amendment_summarize`). A stage clears its entry when it starts with the LLM available. The admin dashboard shows them as an alert with a Retry button (posts to `/admin/api/pipeline/start`).
 
 ### i18n (`i18n/`)
 
@@ -184,11 +202,15 @@ Auto-derives the governing coalition per period from the chamber's investiture *
 
 ### Legislation Overview (`services/legislation_overview.py`)
 
-Powers the homepage (#108): "Teď se o tom mluví" (most speeches in 14 days, at least `MIN_SPEECHES`=10, admin pin / hide / expiry via `homepage_pick`), bills of the latest agenda with a bill still in the Chamber, recently passed laws, newest bills, and the void vote count.
+Powers the homepage (#108): "Teď se o tom mluví" (most speeches in 14 days, at least `MIN_SPEECHES`=10, admin pin / hide / expiry via `homepage_pick`), bills of the latest agenda with a bill still in the Chamber, recently passed laws, newest bills, and the void vote count. Every bill row shows the first sentence of its AI brief (with the AI label), the in-progress and passed rows also the last step.
 
 ### About the data (`/o-datech`, #118)
 
 `templates/partials/about_data_{cs,en}.html` describe sources and refresh, AI summaries and their check, statistics and vote matching, and list `services/coalition_table.py`. Keep them in sync when the pipelines change.
+
+### Full-text search (`services/search_index.py`, `services/search_docs.py`)
+
+Elasticsearch 7.17 over plain httpx (production: Hlídač státu cluster, reachable only from their network; local: `docker compose --profile search up -d elasticsearch`). The index is created with Hlídač's Czech `default` analyzer (lowercase, Czech stop words, Czech stemmer, asciifolding: "pece" finds "péči") and keyword fields `period`/`doc_type`/`key`/`run`. `search_docs.period_docs` builds one document per tisk (titles, AI brief, topics, extracted bill text as `body`), amendment letter (`letter_key` = `schuze:bod:letter`, summary, submitters) and vote (names, bill title, steno question) from `PeriodData`, so corrections are searched as shown. The amendment pipeline's `_on_complete` (last stage of the tisk -> amendment chain and of the daily refresh) calls `safe_index_period`; `scripts/index_search.py --period N | --all` fills it the first time. Re-indexing keeps stable ids and deletes the period's documents of older runs afterwards. `law_service`, `amendment_listing` and `votes_service` call `search_keys`; tisk numbers are still matched locally, tisky are searched without `body` first and with it only when that finds nothing, and `None` (off, failing, no hit, more than 10000 hits) falls back to `utils.text.matches_tokens`. A failed request pauses Elasticsearch for 60 s.
 
 ### LLM Integration (`services/llm/`)
 

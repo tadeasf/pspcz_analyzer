@@ -23,6 +23,7 @@ from loguru import logger
 from pspcz_analyzer.models.amendment_models import BillAmendmentData
 from pspcz_analyzer.models.pipeline_progress import AmendmentMode
 from pspcz_analyzer.models.tisk_models import PeriodData
+from pspcz_analyzer.services import llm_issues
 from pspcz_analyzer.services.amendments.cache_manager import load_amendments, save_amendments
 from pspcz_analyzer.services.amendments.identifier import (
     _ensure_tisk_histories,
@@ -495,6 +496,9 @@ class AmendmentPipelineService:
             except LLMUnavailable as exc:
                 prog.status = AmendmentStatus.FAILED
                 prog.stage = AmendmentStage.FAILED
+                llm_issues.record(
+                    self.cache_dir, period, "llm_summarize", f"pipeline stopped: {exc}"
+                )
                 logger.error(
                     "[amendment pipeline] Period {} stopped, LLM unavailable: {}", period, exc
                 )
@@ -511,6 +515,10 @@ class AmendmentPipelineService:
         task = asyncio.create_task(_run())
         task.add_done_callback(lambda t: self._on_task_done(period, t))
         self._tasks[period] = task
+
+    def any_running(self) -> bool:
+        """Whether any period run is still going."""
+        return any(not t.done() for t in self._tasks.values())
 
     def is_running(self, period: int) -> bool:
         """Check if the pipeline is currently running for a period."""

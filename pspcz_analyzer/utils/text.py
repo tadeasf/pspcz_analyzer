@@ -34,8 +34,9 @@ def tisk_number_query(query: str) -> int | None:
 def search_tokens(query: str) -> list[str]:
     """Split a query into normalised word prefixes for inflection-tolerant matching.
 
-    Each word is cut to max(4, len - 2) characters, so "poplatky" matches
-    "poplatcích" and "česká" matches "české" (no full Czech morphology).
+    Each word is cut to max(3, len - 2) characters, so "poplatky" matches
+    "poplatcích", "česká" matches "české" and "péče" matches "péči" (no full
+    Czech morphology).
 
     Args:
         query: Raw search text.
@@ -43,7 +44,7 @@ def search_tokens(query: str) -> list[str]:
     Returns:
         Word prefixes (normalised, no diacritics).
     """
-    return [w[: max(4, len(w) - 2)] for w in _WORD_RE.findall(normalize_czech(query))]
+    return [w[: max(3, len(w) - 2)] for w in _WORD_RE.findall(normalize_czech(query))]
 
 
 def matches_tokens(tokens: list[str], *texts: str | None) -> bool:

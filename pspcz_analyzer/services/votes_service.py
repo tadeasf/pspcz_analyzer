@@ -9,6 +9,7 @@ import polars as pl
 from pspcz_analyzer.i18n import gettext as _
 from pspcz_analyzer.models.tisk_models import PeriodData
 from pspcz_analyzer.services.labels import mp_vote_label
+from pspcz_analyzer.services.search_index import search_keys
 from pspcz_analyzer.services.tisk.brief import brief_view
 from pspcz_analyzer.services.vote_codes import category_count_exprs
 from pspcz_analyzer.services.vote_context import (
@@ -96,8 +97,12 @@ def _match_vote_to_stage(
 
 
 def _search_mask(votes: pl.DataFrame, data: PeriodData, search: str) -> pl.Series:
-    """Vote rows matching a tisk number or inflection-tolerant words (#95)."""
+    """Vote rows matching a tisk number, Elasticsearch, or inflection-tolerant words (#95)."""
     number = tisk_number_query(search)
+    if number is None:
+        keys = search_keys(data.period, "vote", search)
+        if keys is not None:
+            return votes.get_column("id_hlasovani").cast(pl.String).is_in(list(keys))
     tokens = search_tokens(search)
     mask: list[bool] = []
     for schuze, bod, long_name, short_name in votes.select(

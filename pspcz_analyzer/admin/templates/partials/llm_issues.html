@@ -1,0 +1,29 @@
+{# Bare partial – /admin/partials/llm-issues. Nothing when every LLM stage went through. #}
+{% if issues %}
+<div class="card" style="border-left: 4px solid #c62828;">
+    <div class="card-header" style="color:#c62828;">LLM work that did not go through ({{ issues | length }})</div>
+    <div class="card-body" style="padding: 0;">
+        <table>
+            <thead><tr><th>Period</th><th>Pipeline</th><th>What happened</th><th>When (UTC)</th><th></th></tr></thead>
+            <tbody>
+            {% for i in issues %}
+            <tr>
+                <td><strong>{{ i.period }}</strong></td>
+                <td>{{ i.pipeline_type }}</td>
+                <td class="text-sm">{{ i.reason }}</td>
+                <td class="text-sm text-muted">{{ i.at | replace("T", " ") }}</td>
+                <td>
+                    <form hx-post="/admin/api/pipeline/start" hx-swap="none"
+                          hx-on::after-request="const r = JSON.parse(event.detail.xhr.responseText || '{}'); showToast(r.message || r.label || r.status, r.status === 'started' ? 'success' : 'error')">
+                        <input type="hidden" name="pipeline_type" value="{{ i.pipeline_type }}">
+                        <input type="hidden" name="period" value="{{ i.period }}">
+                        <button type="submit" class="btn btn-sm btn-primary">Retry</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}

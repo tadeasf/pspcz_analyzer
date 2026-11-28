@@ -28,6 +28,7 @@ def test_tisk_number_query(query: str, number: int | None) -> None:
         ("televize", "Novela z. o České televizi a o Českém rozhlasu"),
         ("česká televize", "Novela z. o České televizi"),
         ("dalnicni znamka", "zmrazení ceny dálniční známky"),
+        ("Rostlinolékařská péče", "Novela z. o rostlinolékařské péči"),
     ],
 )
 def test_inflection_and_diacritics(query: str, text: str) -> None:

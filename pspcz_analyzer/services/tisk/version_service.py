@@ -16,6 +16,7 @@ from pspcz_analyzer.config import (
     TISKY_VERSION_DIFFS_DIR,
     VERSION_DIFF_MAX_PAIRS,
 )
+from pspcz_analyzer.services import llm_issues
 from pspcz_analyzer.services.llm import LLMClient, create_llm_client, llm_map
 from pspcz_analyzer.services.tisk.io import (
     SubTiskVersion,
@@ -172,8 +173,11 @@ def analyze_version_diffs_sync(
     force_cts = force_cts or set()
     llm = create_llm_client()
     if not llm.is_available():
-        logger.info("[tisk pipeline] LLM not available, skipping version diff analysis")
+        llm_issues.record(
+            cache_dir, period, "analyze_diffs", "LLM unavailable, version diffs skipped"
+        )
         return {}, {}
+    llm_issues.clear(cache_dir, period, "analyze_diffs")
 
     text_dir = cache_dir / TISKY_TEXT_DIR / str(period)
     diff_dir = cache_dir / TISKY_META_DIR / str(period) / TISKY_VERSION_DIFFS_DIR

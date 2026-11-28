@@ -1,0 +1,90 @@
+"""Tests for the admin period queue and the LLM issue log."""
+
+import asyncio
+from pathlib import Path
+
+import pytest
+
+from pspcz_analyzer.services import llm_issues, period_queue
+from pspcz_analyzer.services.period_queue import PeriodQueue, RunResult
+
+
+def _queue(tmp_path: Path, results: dict[int, list[RunResult]], busy: list[bool]) -> PeriodQueue:
+    """Queue whose runs return the next scripted result per period."""
+
+    async def run(period: int) -> RunResult:
+        return results[period].pop(0)
+
+    return PeriodQueue(tmp_path, run, lambda: busy.pop(0) if busy else False, lambda _p: None)
+
+
+async def _drain(q: PeriodQueue) -> None:
+    q.ensure_running()
+    if q._task is not None:
+        await asyncio.wait_for(q._task, timeout=2)
+
+
+@pytest.fixture(autouse=True)
+def _fast_poll(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(period_queue, "POLL_SECONDS", 0.001)
+
+
+@pytest.mark.asyncio
+async def test_runs_newest_first_and_retries_interrupted(tmp_path: Path) -> None:
+    q = _queue(tmp_path, {9: ["done"], 10: ["cancelled", "done"]}, busy=[True, False])
+    q.start([9, 10])
+    await _drain(q)
+    assert q.state.done == [10, 9]
+    assert q.state.pending == []
+
+
+@pytest.mark.asyncio
+async def test_failure_pauses_and_resume_continues(tmp_path: Path) -> None:
+    q = _queue(tmp_path, {10: ["failed", "done"], 9: ["done"]}, busy=[])
+    q.start([10, 9])
+    await _drain(q)
+    assert q.state.paused and "10" in q.state.note
+    assert q.state.pending == [10, 9]
+    q.resume()
+    await _drain(q)
+    assert q.state.done == [10, 9]
+
+
+@pytest.mark.asyncio
+async def test_state_survives_restart(tmp_path: Path) -> None:
+    q = _queue(tmp_path, {10: ["failed"]}, busy=[])
+    q.start([10, 8])
+    await _drain(q)
+    again = _queue(tmp_path, {}, busy=[])
+    assert again.state.pending == [10, 8]
+    assert again.state.paused
+    assert again.state.current is None
+
+
+def test_llm_issues_record_and_clear(tmp_path: Path) -> None:
+    llm_issues.record(tmp_path, 10, "briefs", "LLM unavailable")
+    llm_issues.record(tmp_path, 10, "llm_summarize", "LLM unavailable")
+    issues = llm_issues.load(tmp_path)
+    assert set(issues) == {"10:tisk_classify", "10:amendment_summarize"}
+    # any stage of the same retry pipeline clears it
+    llm_issues.clear(tmp_path, 10, "classify_and_summarize")
+    assert set(llm_issues.load(tmp_path)) == {"10:amendment_summarize"}
+
+
+@pytest.mark.asyncio
+async def test_add_keeps_order_and_skips_complete(tmp_path: Path) -> None:
+    ran: list[int] = []
+
+    async def run(period: int) -> RunResult:
+        ran.append(period)
+        return "done"
+
+    q = PeriodQueue(tmp_path, run, lambda: False, lambda _p: None, lambda p: p == 9)
+    q.state.paused = True
+    q.add([8])
+    q.add([10, 9])
+    assert q.state.pending == [10, 9, 8]
+    q.resume()
+    await _drain(q)
+    assert ran == [10, 8]  # 9 was already complete
+    assert q.state.done == [10, 9, 8]
