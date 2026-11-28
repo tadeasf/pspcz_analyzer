@@ -19,6 +19,7 @@ from loguru import logger
 from pspcz_analyzer.config import (
     LLM_ENABLE_THINKING,
     LLM_MAX_CONSECUTIVE_FAILURES,
+    LLM_PROBE_ATTEMPTS,
     LLM_PROBE_TIMEOUT,
 )
 
@@ -65,6 +66,7 @@ class FailureCounter:
 
 
 failures = FailureCounter(LLM_MAX_CONSECUTIVE_FAILURES)
+PROBE_RETRY_PAUSE = 10.0  # seconds between test completions
 
 
 def is_outage(exc: Exception) -> bool:
@@ -89,10 +91,31 @@ def describe(exc: Exception) -> str:
     return f"{type(exc).__name__}: {exc}"[:200]
 
 
+def _probe_once(url: str, headers: dict[str, str], payload: dict, key: str) -> bool:
+    """One test completion; True when the reply carries ``key``."""
+    start = time.monotonic()
+    try:
+        resp = httpx.post(url, headers=headers, json=payload, timeout=LLM_PROBE_TIMEOUT)
+        resp.raise_for_status()
+        answered = key in resp.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning(
+            "[llm] test completion failed after {:.1f} s: {}",
+            time.monotonic() - start,
+            describe(exc),
+        )
+        return False
+    logger.info("[llm] test completion answered in {:.1f} s", time.monotonic() - start)
+    return answered
+
+
 def probe_completion(
     base_url: str, headers: dict[str, str], model: str, openai_compat: bool
 ) -> bool:
     """Ask the model for a one-word reply; any generated answer within the timeout is up.
+
+    A shared backend busy with other work can miss one test, so it is tried
+    ``LLM_PROBE_ATTEMPTS`` times, ``PROBE_RETRY_PAUSE`` seconds apart.
 
     Args:
         base_url: API base URL (without trailing slash).
@@ -118,17 +141,9 @@ def probe_completion(
         url = f"{base_url}/api/generate"
         payload = {"model": model, "prompt": "ahoj", "stream": False, "options": {"num_predict": 8}}
         key = "response"
-    start = time.monotonic()
-    try:
-        resp = httpx.post(url, headers=headers, json=payload, timeout=LLM_PROBE_TIMEOUT)
-        resp.raise_for_status()
-        answered = key in resp.json()
-    except (httpx.HTTPError, ValueError) as exc:
-        logger.warning(
-            "[llm] test completion failed after {:.1f} s: {}",
-            time.monotonic() - start,
-            describe(exc),
-        )
-        return False
-    logger.info("[llm] test completion answered in {:.1f} s", time.monotonic() - start)
-    return answered
+    for attempt in range(1, LLM_PROBE_ATTEMPTS + 1):
+        if _probe_once(url, headers, payload, key):
+            return True
+        if attempt < LLM_PROBE_ATTEMPTS:
+            time.sleep(PROBE_RETRY_PAUSE)
+    return False

@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import shutil
+import time
 from pathlib import Path
 
 from fastapi import APIRouter, Form, Request
@@ -171,10 +172,20 @@ async def logout(request: Request) -> RedirectResponse:  # request: used by slow
 # ── Dashboard ────────────────────────────────────────────────────
 
 
+CACHE_SIZE_TTL = 600.0  # walking the whole cache takes seconds on a full production cache
+_cache_size_memo: dict[Path, tuple[float, float]] = {}
+
+
 def _cache_size_mb(cache_dir: Path = DEFAULT_CACHE_DIR) -> float:
-    """Calculate total cache directory size in MB."""
+    """Total cache directory size in MB, re-counted at most every ``CACHE_SIZE_TTL`` seconds."""
+    now = time.monotonic()
+    memo = _cache_size_memo.get(cache_dir)
+    if memo is not None and now - memo[0] < CACHE_SIZE_TTL:
+        return memo[1]
     total = sum(f.stat().st_size for f in cache_dir.rglob("*") if f.is_file())
-    return round(total / (1024 * 1024), 1)
+    size = round(total / (1024 * 1024), 1)
+    _cache_size_memo[cache_dir] = (now, size)
+    return size
 
 
 def _disk_free_gb(cache_dir: Path = DEFAULT_CACHE_DIR) -> float:
@@ -199,7 +210,7 @@ async def dashboard(request: Request) -> HTMLResponse:
             "pipeline_info": pipeline_info,
             "loaded_periods": svc.loaded_periods,
             "available_periods": svc.available_periods,
-            "cache_size_mb": _cache_size_mb(svc.cache_dir),
+            "cache_size_mb": await asyncio.to_thread(_cache_size_mb, svc.cache_dir),
             "disk_free_gb": _disk_free_gb(svc.cache_dir),
             "llm_provider": config.llm_provider,
             "llm_model": config.ollama_model

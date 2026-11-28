@@ -7,6 +7,7 @@ import pytest
 
 from pspcz_analyzer.services import llm_issues, period_queue
 from pspcz_analyzer.services.period_queue import PeriodQueue, RunResult
+from pspcz_analyzer.services.period_runs import PeriodRunsMixin
 
 
 def _queue(tmp_path: Path, results: dict[int, list[RunResult]], busy: list[bool]) -> PeriodQueue:
@@ -88,3 +89,13 @@ async def test_add_keeps_order_and_skips_complete(tmp_path: Path) -> None:
     await _drain(q)
     assert ran == [10, 8]  # 9 was already complete
     assert q.state.done == [10, 9, 8]
+
+
+def test_period_run_without_llm_fails(tmp_path: Path) -> None:
+    """A period whose stages skipped the LLM is not booked done (the queue pauses on it)."""
+    runs = PeriodRunsMixin()
+    runs.cache_dir = tmp_path
+    assert runs._llm_result(10) == "done"
+    llm_issues.record(tmp_path, 10, "briefs", "LLM unavailable")
+    assert runs._llm_result(9) == "done"
+    assert runs._llm_result(10) == "failed"
