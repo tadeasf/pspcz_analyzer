@@ -254,3 +254,8 @@ main a{text-decoration:underline;text-underline-offset:2px}
 main a.btn,main a.tab,main a.boxlink,main a.linkbtn,main .toc a,main h2 a,main h3 a,main h4 a{text-decoration:none}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 button.tab{background:none;border:0;font:inherit;cursor:pointer}
+/* homepage search results (marked words come from Elasticsearch highlight) */
+.hsearch{display:flex;flex-direction:column;gap:14px;margin-top:12px}
+.hsearch mark{background:var(--mark-soft);color:inherit;font-weight:700;padding:0 1px}
+.hsearch .hs-row{display:block;padding:6px 0;border-bottom:1px solid var(--line)}
+.hsearch .hs-row p{margin:2px 0 0;font-size:14px;color:var(--muted)}

@@ -10,12 +10,12 @@ from pspcz_analyzer.services.search_docs import period_docs
 from tests.unit.services.test_law_service import _make_data_with_laws, _make_tisk
 
 
-def _hits(keys: list[str], total: int | None = None) -> dict:
+def _hits(keys: list[str], total: int | None = None, highlight: dict | None = None) -> dict:
     """An Elasticsearch search response with the given keys."""
     return {
         "hits": {
             "total": {"value": len(keys) if total is None else total},
-            "hits": [{"_source": {"key": k}} for k in keys],
+            "hits": [{"_source": {"key": k}, "highlight": highlight or {}} for k in keys],
         }
     }
 
@@ -75,6 +75,14 @@ def test_outage_pauses_elasticsearch(es: FakeES) -> None:
     assert search_index.search_keys(10, "tisk", "péče") is None
     assert search_index.search_keys(10, "tisk", "péče") is None
     assert len(es.requests) == 1  # second search skipped while paused
+
+
+def test_highlights_keep_only_mark(es: FakeES) -> None:
+    es.response = _hits(["48"], highlight={"summary": ["<mark>péči</mark> <script>x</script>"]})
+    found = search_index.search_highlights(10, "tisk", "péče", 4)
+    assert found is not None
+    assert found["hits"][0]["summary"] == "<mark>péči</mark> "
+    assert found["hits"][0]["body"] == ""
 
 
 def test_law_list_uses_elasticsearch(es: FakeES) -> None:
