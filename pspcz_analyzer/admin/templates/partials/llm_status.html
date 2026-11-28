@@ -1,0 +1,24 @@
+{# Bare partial - /admin/partials/llm-status and POST /admin/api/llm/test. Stats of this backend process since start. #}
+<div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
+    <div>
+        <span class="badge {{ badge }}">{{ label }}</span>
+        <span class="text-sm" style="margin-left:0.5rem;"><strong>{{ target.provider }}</strong> / {{ target.model }}</span>
+        <div class="text-sm text-muted">{{ target.url }}</div>
+    </div>
+    <form hx-post="/admin/api/llm/test" hx-target="#llm-status" hx-swap="innerHTML" hx-disabled-elt="find button">
+        <button type="submit" class="btn btn-sm btn-primary">Test now</button>
+        <span class="htmx-indicator text-sm text-muted">testing, up to {{ "%.0f"|format(probe_timeout) }} s...</span>
+    </form>
+</div>
+{% if note %}<div class="text-sm" style="margin-top:0.5rem;"><strong>{{ note }}</strong></div>{% endif %}
+<table style="margin-top:0.75rem;">
+    <tbody>
+    <tr><td class="text-muted">Requests running now</td><td><strong>{{ s.in_flight }}</strong></td></tr>
+    <tr><td class="text-muted">Since backend start</td><td>{{ s.ok }} answered, {{ s.failed }} failed (timeout, connection, 5xx/429), {{ s.rejected }} rejected (4xx)</td></tr>
+    <tr><td class="text-muted">Last answer</td><td>{{ s.last_ok_at or "none yet" }}</td></tr>
+    <tr><td class="text-muted">Last failure</td><td>{% if s.last_failure %}{{ s.last_failure_at }}: <span style="color:#c62828;">{{ s.last_failure }}</span>{% else %}none{% endif %}</td></tr>
+    <tr><td class="text-muted">Last availability test</td><td>{% if s.last_probe %}{{ s.last_probe.at }}: {% if s.last_probe.ok %}<span style="color:#2e7d32;">answered</span>{% else %}<span style="color:#c62828;">failed ({{ s.last_probe.error }})</span>{% endif %} in {{ s.last_probe.seconds }} s{% else %}none yet{% endif %}</td></tr>
+    <tr><td class="text-muted">Open LLM issues</td><td>{% if issues %}<a href="/admin/">{{ issues }}</a> (stages that ran without the LLM){% else %}none{% endif %}</td></tr>
+    </tbody>
+</table>
+<div class="text-sm text-muted" style="margin-top:0.5rem;"><a href="/admin/logs?q=llm">LLM log lines</a> · <a href="/admin/logs?level=warning">all warnings and errors</a></div>

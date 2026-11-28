@@ -1,0 +1,11 @@
+{# Bare partial - /admin/partials/logs. #}
+<div class="text-sm text-muted" style="margin:0.5rem 0;">
+    {{ found | length }}{% if found | length >= 500 %}+ (newest 500 shown){% endif %} matching of {{ total }} lines kept{% if oldest %} since {{ oldest }}{% endif %}
+</div>
+<div class="log-viewer" style="max-height:65vh;">
+{% for e in found %}
+    <div class="log-line"{% if e.level_no >= 40 %} style="color:#ef5350;"{% elif e.level_no >= 30 %} style="color:#ffb300;"{% endif %}>{{ e.time }} | {{ "%-8s"|format(e.level) }} | <strong>{{ e.source }}</strong> | {{ e.message }}</div>
+{% else %}
+    <div class="log-line text-muted">No matching lines.</div>
+{% endfor %}
+</div>

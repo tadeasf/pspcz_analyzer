@@ -16,6 +16,7 @@ from pspcz_analyzer.config import (
     LLM_HEALTH_TIMEOUT,
     LLM_MAX_COMPARISON_CHARS,
     LLM_MAX_OUTPUT_TOKENS,
+    LLM_PROBE_ATTEMPTS,
     LLM_TIMEOUT,
 )
 from pspcz_analyzer.services.llm.health import (
@@ -140,8 +141,15 @@ class LLMClient:
 
     # ── Availability detection ────────────────────────────────────────
 
-    def is_available(self) -> bool:
-        """Check that the model answers a tiny test completion. Caches after first call."""
+    def is_available(self, attempts: int = LLM_PROBE_ATTEMPTS) -> bool:
+        """Check that the model answers a tiny test completion. Caches after first call.
+
+        Args:
+            attempts: Test completions before giving up.
+
+        Returns:
+            Whether the model answered.
+        """
         if self._available is not None:
             return self._available
 
@@ -152,9 +160,11 @@ class LLMClient:
                 reachable = True
             case _:
                 reachable = False
+        if not reachable:
+            failures.probed(False, 0.0, f"{self.base_url} not reachable")
         compat = self.provider == "openai" or self._openai_compat
         self._available = reachable and probe_completion(
-            self.base_url, self._headers, self.model, compat
+            self.base_url, self._headers, self.model, compat, attempts
         )
         if not self._available:
             logger.warning(
@@ -350,16 +360,19 @@ class LLMClient:
         Raises:
             LLMUnavailable: Too many requests in a row failed (health.failures).
         """
+        failures.started()
         try:
             resp = httpx.post(url, headers=self._headers, json=payload, timeout=self.timeout)
             resp.raise_for_status()
         except httpx.HTTPError as exc:
+            failures.finished()
             if is_outage(exc):
                 failures.failed(self._log_prefix, describe(exc))
             else:
-                failures.ok()  # the backend answered, it rejected this request
+                failures.rejected(describe(exc))  # the backend answered, it rejected this request
                 logger.warning("{} LLM request rejected: {}", self._log_prefix, describe(exc))
             return None
+        failures.finished()
         failures.ok()
         return resp
 
