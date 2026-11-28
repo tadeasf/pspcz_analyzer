@@ -18,9 +18,10 @@
         <form action="/laws" method="get" role="search">
             <input type="hidden" name="period" value="{{ period }}">
             <label class="field"><span>{{ _("home.search_label") }}</span>
-                <span style="display:flex;gap:8px"><input type="search" name="search" placeholder="{{ _('home.search_placeholder') }}" style="flex:1;min-width:0">
+                <span style="display:flex;gap:8px"><input type="search" name="search" placeholder="{{ _('home.search_placeholder') }}" style="flex:1;min-width:0" autocomplete="off" hx-get="/api/search?period={{ period }}" hx-trigger="input changed delay:350ms, search" hx-target="#home-search">
                 <button class="btn" type="submit">{{ icon("search", "ico ico-btn") }}{{ _("btn.search") }}</button></span></label>
         </form>
+        <div id="home-search" aria-live="polite"></div>
     </div>
     <div class="hero-i" aria-hidden="true">{% include "partials/hero_illustration.html" %}</div>
 </div>

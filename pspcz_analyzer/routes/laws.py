@@ -10,6 +10,7 @@ from pspcz_analyzer.config import DEFAULT_PERIOD
 from pspcz_analyzer.rate_limit import limiter
 from pspcz_analyzer.routes.utils import validate_period, with_push_url
 from pspcz_analyzer.services.analysis_cache import analysis_cache
+from pspcz_analyzer.services.home_search import home_search
 from pspcz_analyzer.services.law_service import list_laws
 
 router = APIRouter(tags=["Laws"])
@@ -69,3 +70,21 @@ async def laws_api(
         },
     )
     return with_push_url(response, request, "/laws")
+
+
+@router.get("/search", response_class=HTMLResponse)
+@limiter.limit("60/minute")
+async def home_search_api(
+    request: Request,
+    period: int = DEFAULT_PERIOD,
+    search: str = Query(default="", max_length=200),
+):
+    """Homepage search results as an HTMX partial (empty without Elasticsearch)."""
+    validate_period(period)
+    query = search.strip()
+    pd = request.app.state.data.get_period(period)
+    res = home_search(pd, query) if len(query) >= 3 else None
+    return templates.TemplateResponse(
+        "partials/home_search.html",
+        {"request": request, "period": period, "q": query, "res": res},
+    )

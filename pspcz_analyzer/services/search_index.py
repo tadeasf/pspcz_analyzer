@@ -1,4 +1,4 @@
-"""Elasticsearch 7.17 full-text search (index, bulk load, query).
+"""Elasticsearch 7.17 full-text search (index, bulk load, query, highlight).
 
 Plain REST over httpx. Disabled when ``ELASTIC_URL`` is empty; every query
 helper then returns None and callers fall back to the built-in word matcher
@@ -13,6 +13,7 @@ import uuid
 from collections.abc import Iterable
 
 import httpx
+import nh3
 from loguru import logger
 
 from pspcz_analyzer.config import ELASTIC_API_KEY, ELASTIC_INDEX, ELASTIC_TIMEOUT, ELASTIC_URL
@@ -219,3 +220,54 @@ def search_keys(
     if not hits or result["hits"]["total"]["value"] > len(hits):
         return None
     return {h["_source"]["key"] for h in hits}
+
+
+def search_highlights(
+    period: int, doc_type: str, text: str, size: int, fields: list[str] | None = None
+) -> dict | None:
+    """Best hits with the matched words marked, for the homepage search.
+
+    Args:
+        period: Electoral period.
+        doc_type: "tisk", "amendment" or "vote".
+        text: Query as typed.
+        size: Hits to return.
+        fields: Fields to search (default ALL_FIELDS).
+
+    Returns:
+        ``{total, hits: [{key, title, summary, body}]}`` best first; the texts
+        are safe HTML with ``<mark>`` around matches (empty when the field did
+        not match). None when search is disabled or failing.
+    """
+    body = {
+        "size": size,
+        "_source": ["key"],
+        "track_total_hits": True,
+        "query": _query(period, doc_type, text, fields or ALL_FIELDS),
+        "highlight": {
+            "encoder": "html",
+            "pre_tags": ["<mark>"],
+            "post_tags": ["</mark>"],
+            "fields": {
+                "title": {"number_of_fragments": 0},
+                "summary": {"fragment_size": 220, "number_of_fragments": 1},
+                "body": {"fragment_size": 220, "number_of_fragments": 1},
+            },
+            "max_analyzed_offset": 1_000_000,  # long bill texts: truncate, don't fail
+        },
+    }
+    result = _search(body)
+    if result is None:
+        return None
+    hits = []
+    for h in result["hits"]["hits"]:
+        marked = h.get("highlight", {})
+        hits.append(
+            {
+                "key": h["_source"]["key"],
+                "title": nh3.clean(" / ".join(marked.get("title", [])), tags={"mark"}),
+                "summary": nh3.clean(" ".join(marked.get("summary", [])), tags={"mark"}),
+                "body": nh3.clean(" ".join(marked.get("body", [])), tags={"mark"}),
+            }
+        )
+    return {"total": result["hits"]["total"]["value"], "hits": hits}

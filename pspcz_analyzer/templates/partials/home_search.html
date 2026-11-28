@@ -1,0 +1,32 @@
+{% from "macros.html" import ai_label %}
+{% if res %}
+<div class="hsearch">
+{% if not (res.laws.rows or res.amendments.rows or res.votes.rows) %}
+<p class="lbl">{{ _("hs.none") }}</p>
+{% endif %}
+{% if res.laws.rows %}
+<div><h2 class="h2s" style="font-size:16px">{{ _("hs.laws") }}</h2>
+{% for r in res.laws.rows %}
+<div class="hs-row"><a href="/laws/{{ r.ct }}?period={{ period }}"><b>{{ r.title }}</b></a> <span class="lbl">{{ _("vd.tisk_n").format(ct=r.ct) }}</span>
+{% if r.snippet %}<p>{{ r.snippet|safe }}</p>{% if r.from_text %}<span class="lbl">{{ _("hs.from_text") }}</span>{% else %}{{ ai_label(r.brief, r.ct) }}{% endif %}{% endif %}</div>
+{% endfor %}
+<a class="lbl" href="/laws?period={{ period }}&search={{ q|urlencode }}">{{ _("hs.all") }}</a></div>
+{% endif %}
+{% if res.amendments.rows %}
+<div><h2 class="h2s" style="font-size:16px">{{ _("hs.amendments") }}</h2>
+{% for r in res.amendments.rows %}
+<div class="hs-row"><a href="/amendments/{{ r.schuze }}/{{ r.bod }}?period={{ period }}"><b>{{ _("pn.letter").format(l=r.letter)|capitalize }}</b></a> <span class="lbl">{{ _("vd.tisk_n").format(ct=r.ct) }}{% if r.names %} · {{ r.names|join(", ") }}{% endif %}</span>
+{% if r.snippet %}<p>{{ r.snippet|safe }}</p>{% endif %}</div>
+{% endfor %}
+<a class="lbl" href="/amendments?period={{ period }}&search={{ q|urlencode }}">{{ _("hs.all") }}</a></div>
+{% endif %}
+{% if res.votes.rows %}
+<div><h2 class="h2s" style="font-size:16px">{{ _("hs.votes") }}</h2>
+{% for r in res.votes.rows %}
+<div class="hs-row"><a href="/votes/{{ r.id }}?period={{ period }}"><b>{{ r.title|safe }}</b></a> <span class="lbl">{{ r.date|cz_date }} · {{ _("vd.number_n").format(n=r.number) }}</span>
+{% if r.snippet %}<p>{{ r.snippet|safe }}</p>{% endif %}</div>
+{% endfor %}
+<a class="lbl" href="/votes?period={{ period }}&search={{ q|urlencode }}">{{ _("hs.all") }}</a></div>
+{% endif %}
+</div>
+{% endif %}
