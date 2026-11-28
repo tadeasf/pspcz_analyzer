@@ -26,6 +26,7 @@ from pspcz_analyzer.services.law_filters import (
     submitter_kind,
     tab_of,
 )
+from pspcz_analyzer.services.search_index import SHORT_FIELDS, search_keys
 from pspcz_analyzer.services.step_text import phase_key
 from pspcz_analyzer.services.tisk.brief import brief_view
 from pspcz_analyzer.utils.text import matches_tokens, search_tokens, tisk_number_query
@@ -54,6 +55,26 @@ def _brief_texts(tisk: TiskInfo) -> tuple[str, str]:
     """Czech AI title and summary, so search also finds the plain-language words."""
     cs = (tisk.brief or {}).get("cs") or {}
     return cs.get("nazev", ""), cs.get("shrnuti", "")
+
+
+def _search_tisky(period: int, tisky: list[TiskInfo], search: str) -> list[TiskInfo]:
+    """Tisky matching a tisk number, else Elasticsearch, else the word matcher.
+
+    Elasticsearch looks at titles, AI brief and topics first and at the bill
+    text only when those find nothing: almost every bill text mentions taxes.
+    """
+    number = tisk_number_query(search)
+    if number is not None:
+        return [t for t in tisky if t.ct == number]
+    keys = search_keys(period, "tisk", search, SHORT_FIELDS) or search_keys(period, "tisk", search)
+    if keys is not None:
+        return [t for t in tisky if str(t.ct) in keys]
+    tokens = search_tokens(search)
+    return [
+        t
+        for t in tisky
+        if matches_tokens(tokens, t.nazev, t.nazev_cely, *t.topics, *_brief_texts(t))
+    ]
 
 
 def _tisk_pdf_exists(cache_dir: Path, period: int, ct: int) -> bool:
@@ -256,17 +277,7 @@ def list_laws(
 
     # Search: tisk number, or inflection/diacritics-tolerant words (#95)
     if search.strip():
-        number = tisk_number_query(search)
-        tokens = search_tokens(search)
-        tisky = [
-            t
-            for t in tisky
-            if (
-                t.ct == number
-                if number is not None
-                else matches_tokens(tokens, t.nazev, t.nazev_cely, *t.topics, *_brief_texts(t))
-            )
-        ]
+        tisky = _search_tisky(data.period, tisky, search)
 
     # Filter by status (exact match)
     if status_filter and status_filter != "all":

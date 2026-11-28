@@ -279,3 +279,10 @@ ANALYSIS_CACHE_MAX_ENTRIES = int(os.environ.get("ANALYSIS_CACHE_MAX_ENTRIES", "5
 # never be spoofed. Behind a reverse proxy, set this to the proxy's IP/CIDR –
 # otherwise every visitor shares one bucket and limits trip for all of them.
 RATE_LIMIT_TRUSTED_PROXIES = os.environ.get("RATE_LIMIT_TRUSTED_PROXIES", "")
+
+# Full-text search via Elasticsearch 7.17 (Hlídač státu cluster in production).
+# Empty URL = disabled, every search uses the built-in word matcher.
+ELASTIC_URL = os.environ.get("ELASTIC_URL", "").rstrip("/")
+ELASTIC_API_KEY = os.environ.get("ELASTIC_API_KEY", "")  # empty = no auth header
+ELASTIC_INDEX = os.environ.get("ELASTIC_INDEX", "pspcz")
+ELASTIC_TIMEOUT = float(os.environ.get("ELASTIC_TIMEOUT", "3"))

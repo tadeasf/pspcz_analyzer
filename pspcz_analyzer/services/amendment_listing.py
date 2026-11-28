@@ -13,6 +13,8 @@ from pspcz_analyzer.models.amendment_models import BillAmendmentData
 from pspcz_analyzer.models.tisk_models import PeriodData
 from pspcz_analyzer.services.amendment_letters import bill_letters, tally, unassigned_votes
 from pspcz_analyzer.services.law_filters import submitter_kind
+from pspcz_analyzer.services.search_docs import letter_key
+from pspcz_analyzer.services.search_index import search_keys
 from pspcz_analyzer.services.tisk.brief import brief_view
 from pspcz_analyzer.utils.text import matches_tokens, search_tokens, tisk_number_query
 
@@ -208,26 +210,51 @@ def _letter_matches(letter: dict, side: str, club: str, fate: str) -> bool:
     )
 
 
-def _filter_groups(groups: list[dict], search: str, side: str, club: str, fate: str) -> list[dict]:
+def _search_hits(period: int, search: str) -> tuple[Callable[[dict], bool], Callable[[dict], bool]]:
+    """``(law matches, letter matches)`` predicates for the search text.
+
+    Elasticsearch decides when it answers: the law by its tisk titles, the
+    letter by its AI summary or submitters. Otherwise the word matcher looks
+    at the law title and the submitter names.
+    """
+    laws = search_keys(period, "tisk", search, ["title"])
+    letters = search_keys(period, "amendment", search, ["summary", "names"])
+    if laws is not None or letters is not None:
+        law_keys, letter_keys = laws or set(), letters or set()
+        return (
+            lambda g: str(g["ct"]) in law_keys,
+            lambda x: letter_key(x["schuze"], x["bod"], x["letter"]) in letter_keys,
+        )
+    tokens = search_tokens(search)
+    return (
+        lambda g: matches_tokens(tokens, g["title"], g["official"]),
+        lambda x: matches_tokens(tokens, *x["names"]),
+    )
+
+
+def _filter_groups(
+    groups: list[dict], period: int, search: str, side: str, club: str, fate: str
+) -> list[dict]:
     """Groups narrowed to matching letters; groups without any are dropped.
 
-    Search matches the tisk number, the law title (whole law) or a
-    submitter name (that letter only).
+    Search matches the tisk number, the law title (whole law) or a letter
+    (its submitters, and with Elasticsearch also its summary).
     """
     number = tisk_number_query(search) if search.strip() else None
-    tokens = search_tokens(search) if search.strip() else []
+    law_hit, letter_hit = (
+        _search_hits(period, search)
+        if search.strip() and number is None
+        else (lambda _g: True, lambda _x: False)
+    )
     out: list[dict] = []
     for g in groups:
         if number is not None and g["ct"] != number:
             continue
-        title_hit = (
-            number is not None or not tokens or matches_tokens(tokens, g["title"], g["official"])
-        )
+        title_hit = law_hit(g)
         letters = [
             x
             for x in g["letters"]
-            if _letter_matches(x, side, club, fate)
-            and (title_hit or matches_tokens(tokens, *x["names"]))
+            if _letter_matches(x, side, club, fate) and (title_hit or letter_hit(x))
         ]
         if letters or (title_hit and not (side or club or fate)):
             out.append({**g, "shown": letters, "tally": tally(g["letters"])})
@@ -282,7 +309,7 @@ def list_amendments(
     groups = law_groups(data, lang)
     all_letters = [x for g in groups for x in g["letters"]]
     shown = sorted(
-        _filter_groups(groups, search, side, club, fate),
+        _filter_groups(groups, data.period, search, side, club, fate),
         key=_sort_key(sort),
         reverse=sort != "oldest",
     )
