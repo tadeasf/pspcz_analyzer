@@ -1159,6 +1159,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../reference/pspcz_analyzer/admin/logs_routes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    logs_routes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../reference/pspcz_analyzer/admin/pipeline_history/" class="md-nav__link">
         
   
@@ -5774,6 +5802,14 @@
 <td><code>/admin/config</code></td>
 <td>Runtime config editor — LLM settings, toggles</td>
 </tr>
+<tr>
+<td><code>/admin/logs</code></td>
+<td>Searchable backend logs (words, level, source) and the LLM status card</td>
+</tr>
+<tr>
+<td><code>/admin/logs</code></td>
+<td>Searchable backend logs (words, level, source) and the LLM status card</td>
+</tr>
 </tbody>
 </table>
 <h3 id="admin-api">Admin API<a class="headerlink" href="#admin-api" title="Permanent link">&para;</a></h3>
@@ -5845,6 +5881,36 @@
 <td><code>/admin/partials/pipeline-status</code></td>
 <td>GET</td>
 <td>HTMX partial for pipeline progress polling</td>
+</tr>
+<tr>
+<td><code>/admin/partials/logs</code></td>
+<td>GET</td>
+<td>Matching log lines, newest first (<code>q</code>, <code>level</code>, <code>source</code>)</td>
+</tr>
+<tr>
+<td><code>/admin/partials/llm-status</code></td>
+<td>GET</td>
+<td>LLM status card (requests running, answered/failed, last error, last test)</td>
+</tr>
+<tr>
+<td><code>/admin/api/llm/test</code></td>
+<td>POST</td>
+<td>Send one test completion now, returns the status card</td>
+</tr>
+<tr>
+<td><code>/admin/partials/logs</code></td>
+<td>GET</td>
+<td>Matching log lines, newest first (<code>q</code>, <code>level</code>, <code>source</code>)</td>
+</tr>
+<tr>
+<td><code>/admin/partials/llm-status</code></td>
+<td>GET</td>
+<td>LLM status card (requests running, answered/failed, last error, last test)</td>
+</tr>
+<tr>
+<td><code>/admin/api/llm/test</code></td>
+<td>POST</td>
+<td>Send one test completion now, returns the status card</td>
 </tr>
 </tbody>
 </table>
