@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from pspcz_analyzer.rate_limit import limiter
 from pspcz_analyzer.services.data_service import DataService
+from pspcz_analyzer.services.llm import client as llm_client
 from pspcz_analyzer.services.llm import health
 from pspcz_analyzer.services.llm.health import failures
 from tests.fixtures.sample_data import make_period_data
@@ -18,6 +19,8 @@ def _reset_llm_failures(monkeypatch: pytest.MonkeyPatch):
     """Failed LLM requests are counted per process; tests start from zero, limit 3, no waits."""
     monkeypatch.setattr(failures, "limit", 3)
     monkeypatch.setattr(health, "PROBE_RETRY_PAUSE", 0.0)
+    monkeypatch.setattr(health, "OUTAGE_RETRY_PAUSE", 0.0)
+    monkeypatch.setattr(llm_client, "LLM_OUTAGE_RETRIES", 0)  # a test turns repeats on
     failures.reset()
     yield
     failures.reset()

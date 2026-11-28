@@ -75,7 +75,8 @@ All configuration is via environment variables. Copy `.env.example` to `.env` fo
 | `GITHUB_FEEDBACK_LABELS`  | `user-feedback`               | Labels applied to feedback issues                              |
 | `LLM_STRUCTURED_OUTPUT`   | `1`                           | JSON schema structured output (`0` = free-text regex fallback)  |
 | `LLM_EMPTY_RETRIES`       | `2`                           | Extra LLM attempts on empty/unparseable free-text results       |
-| `LLM_MAX_CONSECUTIVE_FAILURES` | `5`                     | Failed LLM requests in a row that stop the run                  |
+| `LLM_MAX_CONSECUTIVE_FAILURES` | `500`                   | Failed LLM requests in a row that stop the run                  |
+| `LLM_OUTAGE_RETRIES`           | `3`                     | Repeats of a request after an outage error (10/20/40/60 s)      |
 | `LLM_PROBE_TIMEOUT`       | `120`                         | Seconds for the test completion of the availability check       |
 | `LLM_PROBE_ATTEMPTS`       | `3`                           | Test completions (10 s apart) before the LLM counts as down       |
 | `LLM_CONCURRENCY`         | `4`                           | Parallel LLM requests per pipeline stage                        |

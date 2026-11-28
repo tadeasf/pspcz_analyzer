@@ -4,6 +4,8 @@ On 20 Nov 2026 the hlidacstatu proxy kept answering ``/models`` in 0.1 s while e
 completion timed out; the pipelines went on and stored empty results. Now:
 
 - ``is_available()`` sends a tiny completion (``probe_completion``) instead of listing models;
+- a request that hit an outage error is repeated ``LLM_OUTAGE_RETRIES`` times with growing
+  pauses, so a short blip of the shared backend does not skip the tisk;
 - each failed request (timeout, connection error, HTTP 5xx or 429) is logged at WARNING and
   counted across threads and clients; a successful reply resets the count;
 - after ``LLM_MAX_CONSECUTIVE_FAILURES`` in a row the request raises ``LLMUnavailable``,
@@ -140,6 +142,12 @@ class FailureCounter:
 
 failures = FailureCounter(LLM_MAX_CONSECUTIVE_FAILURES)
 PROBE_RETRY_PAUSE = 10.0  # seconds between test completions
+OUTAGE_RETRY_PAUSE = 10.0  # first pause before repeating a request after an outage error
+
+
+def outage_pause(attempt: int) -> float:
+    """Seconds to wait before repeat ``attempt`` (1, 2, ...) of a failed request: 10, 20, 40, 60."""
+    return min(60.0, OUTAGE_RETRY_PAUSE * 2 ** (attempt - 1))
 
 
 def is_outage(exc: Exception) -> bool:
