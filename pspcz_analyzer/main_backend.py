@@ -11,6 +11,7 @@ from starlette.responses import RedirectResponse
 from pspcz_analyzer.admin.auth import AdminAuthMiddleware
 from pspcz_analyzer.admin.corrections import router as corrections_router
 from pspcz_analyzer.admin.log_stream import log_broadcaster
+from pspcz_analyzer.admin.logs_routes import router as logs_router
 from pspcz_analyzer.admin.pipeline_history import PipelineHistory
 from pspcz_analyzer.admin.queue_routes import router as queue_router
 from pspcz_analyzer.admin.routes import router as admin_router
@@ -30,6 +31,8 @@ setup_logging()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialize pipeline data service, log broadcaster, and daily refresh."""
+    # First, so the admin logs page also has the startup lines
+    log_broadcaster.start()
     # Load and apply runtime config overrides
     if not ADMIN_PASSWORD_HASH:
         logger.warning("ADMIN_PASSWORD_HASH not set – admin login will reject all passwords")
@@ -42,9 +45,6 @@ async def lifespan(app: FastAPI):
     app.state.data = svc
     app.state.pipeline_history = PipelineHistory()
     logger.info("Backend data service initialized.")
-
-    # Start log broadcaster
-    log_broadcaster.start()
 
     # Start background tisk pipeline for all periods (newest first)
     svc.start_all_tisk_pipelines()
@@ -89,6 +89,7 @@ app.add_middleware(AdminAuthMiddleware)
 app.include_router(admin_router)
 app.include_router(corrections_router)
 app.include_router(queue_router)
+app.include_router(logs_router)
 
 
 @app.get("/")

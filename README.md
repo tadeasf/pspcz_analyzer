@@ -28,7 +28,7 @@ Czech Parliamentary Voting Analyzer — an OSINT tool that downloads, parses, an
 - **Legislative Evolution** — bill version diffs, law changes, and related bills discovery
 - **Laws Browser** — searchable list of all parliamentary bills with detail pages showing sponsors, status, and legislative history
 - **Amendment Voting** — third-reading amendment analysis: per-amendment vote results, coalition breakdowns, government/opposition submitter tagging, and AI summaries
-- **Admin Dashboard** — password-protected backend (port 8001) for pipeline management, runtime config, log streaming, and system monitoring
+- **Admin Dashboard** — password-protected backend (port 8001) for pipeline management, runtime config, searchable logs, LLM status, and system monitoring
 - **Docker** — containerized deployment with docker-compose
 - **Documentation** — project docs on [GitHub](https://tadeasf.github.io/pspcz_analyzer/)
 

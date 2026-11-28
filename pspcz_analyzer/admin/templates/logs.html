@@ -1,0 +1,50 @@
+{% extends "admin_base.html" %}
+{% block title %}Logs{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Logs</h1>
+    <p>Everything the backend logged since it started (INFO and up, newest first; HTTP access lines only as warnings).</p>
+</div>
+
+<div class="card">
+    <div class="card-header">LLM</div>
+    <div class="card-body" id="llm-status" hx-get="/admin/partials/llm-status" hx-trigger="load, every 10s" hx-swap="innerHTML"></div>
+</div>
+
+<div class="card">
+    <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
+        <span>Search</span>
+        <label class="text-sm"><input type="checkbox" id="log-live" checked> refresh every 5 s</label>
+    </div>
+    <div class="card-body">
+        <form id="log-search" class="form-row" style="gap:0.75rem; align-items:end;"
+              hx-get="/admin/partials/logs" hx-target="#log-results" hx-swap="innerHTML"
+              hx-trigger="load, input changed delay:300ms from:#log-q, change, every 5s [document.getElementById('log-live').checked]"
+              hx-push-url="false" onsubmit="return false;">
+            <div class="form-group" style="flex:3;">
+                <label for="log-q">Words (all must match, any case)</label>
+                <input type="search" id="log-q" name="q" value="{{ request.query_params.get('q', '') }}" placeholder="e.g. failed period 9" autofocus>
+            </div>
+            <div class="form-group" style="flex:1;">
+                <label for="log-level">Level</label>
+                <select id="log-level" name="level">
+                    {% set lv = request.query_params.get('level', '') %}
+                    <option value="" {% if lv == '' %}selected{% endif %}>All</option>
+                    <option value="warning" {% if lv == 'warning' %}selected{% endif %}>Warnings and errors</option>
+                    <option value="error" {% if lv == 'error' %}selected{% endif %}>Errors only</option>
+                </select>
+            </div>
+            <div class="form-group" style="flex:1;">
+                <label for="log-source">Source</label>
+                <select id="log-source" name="source">
+                    {% set src = request.query_params.get('source', '') %}
+                    <option value="">All</option>
+                    {% for s in sources %}<option value="{{ s }}" {% if s == src %}selected{% endif %}>{{ s }}</option>{% endfor %}
+                </select>
+            </div>
+        </form>
+        <div id="log-results"></div>
+    </div>
+</div>
+{% endblock %}

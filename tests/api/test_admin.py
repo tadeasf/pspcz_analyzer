@@ -258,3 +258,15 @@ class TestCorrections:
     def test_page_renders(self, client, session_cookie):
         r = client.get("/admin/corrections?period=1", cookies=session_cookie)
         assert r.status_code == 200 and "Vote question" in r.text
+
+
+def test_logs_page_and_llm_status(client, session_cookie):
+    """Logs page, log search and the LLM status card render for a logged-in admin."""
+    client.cookies.update(session_cookie)
+    assert client.get("/admin/logs").status_code == 200
+    results = client.get("/admin/partials/logs", params={"q": "nothing-matches-this"})
+    assert results.status_code == 200
+    assert "No matching lines" in results.text
+    status = client.get("/admin/partials/llm-status")
+    assert status.status_code == 200
+    assert "Requests running now" in status.text

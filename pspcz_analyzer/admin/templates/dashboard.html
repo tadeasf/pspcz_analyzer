@@ -10,6 +10,12 @@
 <!-- LLM work that did not go through (empty when all is well) -->
 <div hx-get="/admin/partials/llm-issues" hx-trigger="load, every 30s" hx-swap="innerHTML"></div>
 
+<!-- LLM status (stats of this backend process) -->
+<div class="card">
+    <div class="card-header">LLM</div>
+    <div class="card-body" id="llm-status" hx-get="/admin/partials/llm-status" hx-trigger="load, every 10s" hx-swap="innerHTML"></div>
+</div>
+
 <!-- Stat cards -->
 <div class="stats-grid">
     <div class="stat-card"

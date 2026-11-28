@@ -328,6 +328,11 @@
                 </a>
             </li>
             <li>
+                <a href="/admin/logs" {% if '/logs' in request.url.path %}class="active"{% endif %}>
+                    <span class="nav-icon">&#9776;</span> Logs &amp; LLM
+                </a>
+            </li>
+            <li>
                 <a href="/admin/config" {% if '/config' in request.url.path %}class="active"{% endif %}>
                     <span class="nav-icon">&#9881;</span> Configuration
                 </a>

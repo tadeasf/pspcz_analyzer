@@ -201,6 +201,8 @@ The admin backend runs on a separate port (default 8001) with IP whitelist + pas
 | `/admin/`             | Dashboard — system overview, cache size, LLM info |
 | `/admin/pipelines`    | Pipeline management — start, stop, monitor        |
 | `/admin/config`       | Runtime config editor — LLM settings, toggles     |
+| `/admin/logs`         | Searchable backend logs (words, level, source) and the LLM status card |
+| `/admin/logs`         | Searchable backend logs (words, level, source) and the LLM status card |
 
 ### Admin API
 
@@ -218,6 +220,12 @@ The admin backend runs on a separate port (default 8001) with IP whitelist + pas
 | `/admin/api/refresh`                   | POST   | Trigger manual data refresh                 |
 | `/admin/api/health`                    | GET    | Admin backend health check                  |
 | `/admin/partials/pipeline-status`      | GET    | HTMX partial for pipeline progress polling  |
+| `/admin/partials/logs`                 | GET    | Matching log lines, newest first (`q`, `level`, `source`) |
+| `/admin/partials/llm-status`           | GET    | LLM status card (requests running, answered/failed, last error, last test) |
+| `/admin/api/llm/test`                  | POST   | Send one test completion now, returns the status card |
+| `/admin/partials/logs`                 | GET    | Matching log lines, newest first (`q`, `level`, `source`) |
+| `/admin/partials/llm-status`           | GET    | LLM status card (requests running, answered/failed, last error, last test) |
+| `/admin/api/llm/test`                  | POST   | Send one test completion now, returns the status card |
 
 ## Chart Routes
 
