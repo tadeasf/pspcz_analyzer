@@ -73,6 +73,10 @@ All configuration is via environment variables. Copy `.env.example` to `.env` fo
 | `OPENAI_MODEL`            | `gpt-4o-mini`                 | Model for OpenAI-compatible inference                          |
 | `AI_PERIODS_LIMIT`        | `3`                           | Newest periods to process with AI (0 = all)                    |
 | `TISK_SHORTENER`          | `0`                           | Truncate tisk text for LLM (`0` = full text)                   |
+| `ELASTIC_URL`             | _(empty)_                     | Elasticsearch 7.17 for full-text search (empty = word matcher) |
+| `ELASTIC_API_KEY`         | _(empty)_                     | `ApiKey` header for Elasticsearch (empty = none)               |
+| `ELASTIC_INDEX`           | `pspcz`                       | Search index name                                              |
+| `ELASTIC_TIMEOUT`         | `3`                           | Seconds per search request before falling back                 |
 | `DAILY_REFRESH_ENABLED`   | `1`                           | Enable daily re-download of psp.cz data                        |
 | `DAILY_REFRESH_HOUR`      | `3`                           | Hour (CET, 0-23) for daily data refresh                        |
 | `GITHUB_FEEDBACK_ENABLED` | `0`                           | Enable user feedback via GitHub Issues                         |
@@ -114,6 +118,8 @@ docker compose up --build
 ```
 
 The app is available at `http://localhost:8000` (or the port set by `PORT`). Data cache is persisted via a bind mount at `./cache-data/` — set `PSPCZ_CACHE_HOST_DIR` in `.env` to place it on any disk (useful when the system disk is small). Both containers share the mount with the SELinux `:z` label, so it works on Fedora out of the box. Containers run as root, so cached files are root-owned on the host (`sudo chown -R $USER ./cache-data` if you need host-side access). The LLM runs separately — configure the connection via `OLLAMA_BASE_URL` (for Ollama) or `OPENAI_BASE_URL` + `OPENAI_API_KEY` (for OpenAI-compatible APIs) in `.env`.
+
+Full-text search runs on Elasticsearch 7.17 (in production the Hlídač státu cluster). For local work start the bundled one with `docker compose --profile search up -d elasticsearch`, set `ELASTIC_URL=http://localhost:9200` (`http://elasticsearch:9200` from the containers) and fill the index with `uv run python -m scripts.index_search --all`. The backend creates the index on first use and re-indexes a period after each pipeline run; without `ELASTIC_URL` every search uses the built-in word matcher.
 
 To use a custom port:
 
@@ -260,6 +266,9 @@ This data powers the `/amendments` pages with per-amendment vote breakdowns and 
 A password-protected admin backend runs on a separate port (default 8001):
 
 - **Pipeline Management** — start/stop/monitor tisk and amendment pipelines per period
+- **Period queue** - queue several periods or the complete history for the full pipeline; pausable, resumes after a restart, and always yields to the daily refresh
+- **LLM alerts** - the dashboard lists LLM work that did not go through (LLM down) with a Retry button
+- **Coverage** - per period, what is already cached (texts, topics, AI briefs, version diffs, vote questions, amendment summaries) and what is missing, with notes where an older period needs a special parser handler
 - **Runtime Config** — edit LLM provider, model, and processing settings without restart
 - **Log Streaming** — real-time SSE-based log viewer
 - **System Status** — cache size, disk space, loaded periods, pipeline history
