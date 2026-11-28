@@ -7,6 +7,8 @@ counts only work a pipeline run can do. What the current parsers cannot do
 a note that the period needs a special parser handler.
 """
 
+import os
+from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -126,13 +128,16 @@ def _diff_pairs(cache_dir: Path, period: int, cts: set[int]) -> tuple[int, int]:
     """``(compared version pairs, pairs to compare)``, as version_service picks them."""
     text_dir = cache_dir / TISKY_TEXT_DIR / str(period)
     diff_dir = cache_dir / TISKY_META_DIR / str(period) / TISKY_VERSION_DIFFS_DIR
+    # one directory listing instead of a glob per tisk (quadratic on big periods)
+    by_ct: dict[int, list[int]] = defaultdict(list)
+    for name in os.listdir(text_dir) if text_dir.is_dir() else []:
+        ct_s, sep, rest = name.removesuffix(".txt").partition("_")
+        if sep and name.endswith(".txt") and ct_s.isdigit() and rest.isdigit():
+            by_ct[int(ct_s)].append(int(rest))
+    diffs = set(os.listdir(diff_dir)) if diff_dir.is_dir() else set()
     done = total = 0
     for ct in cts:
-        versions = sorted(
-            int(p.stem.split("_")[1])
-            for p in text_dir.glob(f"{ct}_*.txt")
-            if p.stem.split("_")[1].isdigit()
-        )
+        versions = sorted(by_ct.get(ct, []))
         if not versions:
             continue
         chain = [0, *versions]
@@ -140,7 +145,7 @@ def _diff_pairs(cache_dir: Path, period: int, cts: set[int]) -> tuple[int, int]:
             chain = chain[-(VERSION_DIFF_MAX_PAIRS + 1) :]
         for new in chain[1:]:
             total += 1
-            done += (diff_dir / f"{ct}_{new}.txt").exists()
+            done += f"{ct}_{new}.txt" in diffs
     return done, total
 
 

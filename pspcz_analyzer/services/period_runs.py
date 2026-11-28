@@ -1,12 +1,14 @@
 """Running whole periods for the period queue (mixed into DataService)."""
 
 import asyncio
+from pathlib import Path
 
 from loguru import logger
 
 from pspcz_analyzer.config import DEFAULT_PERIOD
 from pspcz_analyzer.models.pipeline_progress import TiskMode
 from pspcz_analyzer.models.tisk_models import PeriodData
+from pspcz_analyzer.services import llm_issues
 from pspcz_analyzer.services.amendments.pipeline import AmendmentPipelineService
 from pspcz_analyzer.services.amendments.progress import AmendmentStatus
 from pspcz_analyzer.services.period_queue import RunResult
@@ -42,6 +44,20 @@ class PeriodRunsMixin:
             or self.amendment_pipeline.any_running()
         )
 
+    cache_dir: Path
+
+    def _llm_result(self, period: int) -> RunResult:
+        """ "failed" when a stage of the run skipped the LLM, so the queue pauses on it."""
+        skipped = [i for i in llm_issues.load(self.cache_dir).values() if i["period"] == period]
+        if skipped:
+            logger.warning(
+                "[queue] Period {} ran without the LLM in {} stage(s), pausing",
+                period,
+                len(skipped),
+            )
+            return "failed"
+        return "done"
+
     async def run_full_period(self, period: int) -> RunResult:
         """Run the full tisk -> amendment chain for one period and wait for it (queue).
 
@@ -53,7 +69,8 @@ class PeriodRunsMixin:
             period: Electoral period.
 
         Returns:
-            "done", "cancelled" (refresh or pause; run it again later) or "failed".
+            "done", "cancelled" (refresh or pause; run it again later) or "failed"
+            (an error, or a stage skipped the LLM, which would leave the period unfinished).
         """
         try:
             await asyncio.to_thread(self.get_period, period)
@@ -71,17 +88,15 @@ class PeriodRunsMixin:
                 return result  # type: ignore[return-value]
             # tisk on_complete started the amendment pipeline (unless amendments are off)
             amend_task = self.amendment_pipeline.get_task(period)
-            if amend_task is None:
-                return "done"
-            await asyncio.gather(amend_task, return_exceptions=True)
-            prog = self.amendment_pipeline.progress.get(period)
-            match prog.status if prog else None:
-                case AmendmentStatus.CANCELLED:
-                    return "cancelled"
-                case AmendmentStatus.FAILED:
-                    return "failed"
-                case _:
-                    return "done"
+            if amend_task is not None:
+                await asyncio.gather(amend_task, return_exceptions=True)
+                prog = self.amendment_pipeline.progress.get(period)
+                match prog.status if prog else None:
+                    case AmendmentStatus.CANCELLED:
+                        return "cancelled"
+                    case AmendmentStatus.FAILED:
+                        return "failed"
+            return self._llm_result(period)
         finally:
             if period != DEFAULT_PERIOD:
                 self._periods.pop(period, None)
