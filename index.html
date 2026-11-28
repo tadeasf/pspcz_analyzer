@@ -5258,8 +5258,13 @@
 </tr>
 <tr>
 <td><code>LLM_MAX_CONSECUTIVE_FAILURES</code></td>
-<td><code>5</code></td>
+<td><code>500</code></td>
 <td>Failed LLM requests in a row that stop the run</td>
+</tr>
+<tr>
+<td><code>LLM_OUTAGE_RETRIES</code></td>
+<td><code>3</code></td>
+<td>Repeats of a request after an outage error (10/20/40/60 s)</td>
 </tr>
 <tr>
 <td><code>LLM_PROBE_TIMEOUT</code></td>
