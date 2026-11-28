@@ -11,6 +11,7 @@ import pytest
 from pspcz_analyzer.services import vote_steno
 from pspcz_analyzer.services.amendments import summarizer
 from pspcz_analyzer.services.llm import LLMClient, LLMUnavailable
+from pspcz_analyzer.services.llm import client as client_mod
 from pspcz_analyzer.services.llm.health import FailureCounter, failures, is_outage
 
 _REQ = httpx.Request("POST", "https://llm.example/v1/chat/completions")
@@ -39,6 +40,14 @@ def test_counter_stops_at_the_limit_and_a_success_resets_it() -> None:
 
 def _client() -> LLMClient:
     return LLMClient(provider="openai", base_url="https://llm.example/v1", model="m", api_key="k")
+
+
+def test_an_outage_blip_is_repeated_and_answered(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(client_mod, "LLM_OUTAGE_RETRIES", 3)
+    ok = httpx.Response(200, request=_REQ, json={"choices": [{"message": {"content": "ahoj"}}]})
+    with patch("httpx.post", side_effect=[_status(500), _status(500), ok]) as post:
+        assert _client()._generate("p", "s") == "ahoj"
+    assert post.call_count == 3 and failures.snapshot()["in_a_row"] == 0
 
 
 def test_timeouts_stop_the_run_but_a_rejected_request_does_not_count() -> None:

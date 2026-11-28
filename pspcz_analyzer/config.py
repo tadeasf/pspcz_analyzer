@@ -188,7 +188,10 @@ LLM_PROBE_TIMEOUT = float(os.environ.get("LLM_PROBE_TIMEOUT", "120"))
 LLM_PROBE_ATTEMPTS = max(1, int(os.environ.get("LLM_PROBE_ATTEMPTS", "3")))
 # Failed LLM requests in a row (timeout, connection error, HTTP 5xx/429) after which the run
 # stops with LLMUnavailable instead of going on and storing empty results
-LLM_MAX_CONSECUTIVE_FAILURES = int(os.environ.get("LLM_MAX_CONSECUTIVE_FAILURES", "5"))
+LLM_MAX_CONSECUTIVE_FAILURES = int(os.environ.get("LLM_MAX_CONSECUTIVE_FAILURES", "500"))
+# Extra attempts of the same request after an outage error, 10/20/40/60 s apart (the shared
+# backend answers HTTP 500 or restarts for a minute now and then)
+LLM_OUTAGE_RETRIES = max(0, int(os.environ.get("LLM_OUTAGE_RETRIES", "3")))
 LLM_EMPTY_RETRIES = int(os.environ.get("LLM_EMPTY_RETRIES", "2"))
 # Parallel LLM requests per pipeline stage (briefs, classification, diffs, steno, amendments)
 LLM_CONCURRENCY = max(1, int(os.environ.get("LLM_CONCURRENCY", "4")))

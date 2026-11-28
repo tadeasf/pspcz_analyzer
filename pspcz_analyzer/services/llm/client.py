@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -16,6 +17,7 @@ from pspcz_analyzer.config import (
     LLM_HEALTH_TIMEOUT,
     LLM_MAX_COMPARISON_CHARS,
     LLM_MAX_OUTPUT_TOKENS,
+    LLM_OUTAGE_RETRIES,
     LLM_PROBE_ATTEMPTS,
     LLM_TIMEOUT,
 )
@@ -23,6 +25,7 @@ from pspcz_analyzer.services.llm.health import (
     describe,
     failures,
     is_outage,
+    outage_pause,
     probe_completion,
 )
 from pspcz_analyzer.services.llm.helpers import (
@@ -355,26 +358,30 @@ class LLMClient:
         return text
 
     def _post(self, url: str, payload: dict[str, Any]) -> httpx.Response | None:
-        """POST a generation request; None when it failed.
+        """POST a generation request, repeating it after outage errors; None when it failed.
 
         Raises:
             LLMUnavailable: Too many requests in a row failed (health.failures).
         """
-        failures.started()
-        try:
-            resp = httpx.post(url, headers=self._headers, json=payload, timeout=self.timeout)
-            resp.raise_for_status()
-        except httpx.HTTPError as exc:
-            failures.finished()
-            if is_outage(exc):
+        for attempt in range(LLM_OUTAGE_RETRIES + 1):
+            if attempt:
+                time.sleep(outage_pause(attempt))
+            failures.started()
+            try:
+                resp = httpx.post(url, headers=self._headers, json=payload, timeout=self.timeout)
+                resp.raise_for_status()
+            except httpx.HTTPError as exc:
+                failures.finished()
+                if not is_outage(exc):
+                    failures.rejected(describe(exc))  # the backend answered, it rejected this
+                    logger.warning("{} LLM request rejected: {}", self._log_prefix, describe(exc))
+                    return None
                 failures.failed(self._log_prefix, describe(exc))
-            else:
-                failures.rejected(describe(exc))  # the backend answered, it rejected this request
-                logger.warning("{} LLM request rejected: {}", self._log_prefix, describe(exc))
-            return None
-        failures.finished()
-        failures.ok()
-        return resp
+                continue
+            failures.finished()
+            failures.ok()
+            return resp
+        return None
 
     # ── Structured JSON generation with fallback ─────────────────────
 
