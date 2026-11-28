@@ -70,6 +70,36 @@
     </div>
 </div>
 
+<!-- Coverage: what is cached per period, what is missing -->
+<div class="card mb-2">
+    <div class="card-header">Coverage <span class="text-sm text-muted">refreshes every 60s</span></div>
+    <div class="card-body" style="padding: 0.5rem; overflow-x: auto;"
+         hx-get="/admin/partials/coverage" hx-trigger="load, every 60s" hx-swap="innerHTML">
+        <span class="text-sm text-muted">Counting…</span>
+    </div>
+</div>
+
+<!-- Period queue: many periods one after another, pausable; the daily refresh goes first -->
+<div class="card mb-2">
+    <div class="card-header">Period queue (full pipeline, one period at a time)</div>
+    <div class="card-body">
+        <div id="queue-status" hx-get="/admin/partials/queue" hx-trigger="load, every 5s" hx-swap="innerHTML"></div>
+        <form hx-post="/admin/api/queue/start" hx-target="#queue-status" style="margin-top: 0.75rem;"
+              hx-confirm="Replace the queue with the checked periods? Full AI processing of old periods takes days.">
+            <div class="flex gap-2 flex-wrap items-center">
+                {% for p in available_periods %}
+                <label class="text-sm"><input type="checkbox" name="periods" value="{{ p.number }}" class="queue-period"{% if p.number >= 9 %} checked{% endif %}> {{ p.number }} ({{ p.label }})</label>
+                {% endfor %}
+            </div>
+            <div class="flex gap-1" style="margin-top: 0.5rem;">
+                <button type="button" class="btn btn-sm btn-outline" onclick="document.querySelectorAll('.queue-period').forEach(c => c.checked = true)">Complete history</button>
+                <button type="submit" class="btn btn-sm btn-primary">Queue checked periods</button>
+            </div>
+            <p class="text-sm text-muted" style="margin-top: 0.5rem;">Newest first. Waits while the daily refresh or another pipeline runs; a period interrupted by the refresh or by Pause runs again and skips what is already cached.</p>
+        </form>
+    </div>
+</div>
+
 <!-- Live logs -->
 <div class="card mb-2">
     <div class="card-header">

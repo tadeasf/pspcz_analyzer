@@ -1,0 +1,62 @@
+{# Bare partial – /admin/partials/coverage. Counted from cache files (services/coverage). #}
+{% set first = rows[0] if rows else none %}
+<div class="flex gap-1 items-center mb-1">
+    {% if incomplete %}
+    <form hx-post="/admin/api/queue/add" hx-target="#queue-status" hx-swap="innerHTML">
+        {% for p in incomplete %}<input type="hidden" name="periods" value="{{ p }}">{% endfor %}
+        <button type="submit" class="btn btn-sm btn-primary">Queue all incomplete ({{ incomplete | length }})</button>
+    </form>
+    {% endif %}
+    <span class="text-sm text-muted">Done / to do. Only work a pipeline run can do counts as missing; parts the parsers cannot handle are listed as notes.</span>
+</div>
+<table>
+    <thead>
+        <tr>
+            <th>Period</th>
+            {% if first and first.metrics %}{% for m in first.metrics %}<th>{{ m.label }}</th>{% endfor %}{% else %}
+            <th>Texts from PDF</th><th>Topics + summary</th><th>AI briefs (bills)</th><th>Version diffs</th><th>Vote questions (steno)</th><th>Amendment letter summaries</th>{% endif %}
+            <th>Missing</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+        <td><strong>{{ r.period }}</strong><div class="text-sm text-muted">{{ r.tisky }} tisky</div></td>
+        {% if r.metrics %}
+            {% for m in r.metrics %}
+            <td class="text-sm">
+                {{ m.done }} / {{ m.total }}
+                {% if m.percent is not none %}<span class="badge {{ 'badge-success' if m.missing == 0 else 'badge-warning' }}">{{ m.percent }}%</span>{% endif %}
+                {% if m.detail %}<div class="text-muted">{{ m.detail }}</div>{% endif %}
+            </td>
+            {% endfor %}
+        {% else %}
+            <td colspan="{{ first.metrics | length if first and first.metrics else 6 }}" class="text-sm text-muted">Not processed yet</td>
+        {% endif %}
+        <td>
+            {% if r.complete %}<span class="badge badge-success">Complete</span>
+            {% elif r.processed %}<strong>{{ r.missing }}</strong>{% else %}<span class="badge badge-idle">all</span>{% endif %}
+        </td>
+        <td>
+            {% if r.period in queued %}<span class="badge badge-info">Queued</span>
+            {% elif not r.complete %}
+            <form hx-post="/admin/api/queue/add" hx-target="#queue-status" hx-swap="innerHTML">
+                <input type="hidden" name="periods" value="{{ r.period }}">
+                <button type="submit" class="btn btn-sm btn-outline">Fill missing</button>
+            </form>
+            {% endif %}
+        </td>
+    </tr>
+    {% if r.handler_notes or r.llm_issues %}
+    <tr>
+        <td></td>
+        <td colspan="99" class="text-sm">
+            {% for n in r.handler_notes %}<div style="color:#f57f17;">Needs a parser handler: {{ n }}</div>{% endfor %}
+            {% for i in r.llm_issues %}<div style="color:#c62828;">LLM: {{ i.reason }} ({{ i.pipeline_type }}, see dashboard to retry)</div>{% endfor %}
+        </td>
+    </tr>
+    {% endif %}
+    {% endfor %}
+    </tbody>
+</table>

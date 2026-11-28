@@ -14,6 +14,7 @@ from pspcz_analyzer.services.amendments.summarizer import (
     _summarize_amendments,
     _summarize_per_amendment,
 )
+from pspcz_analyzer.services.amendments.summary_carry import carry_summaries
 from pspcz_analyzer.services.llm.parsers import (
     _format_amendments_list,
     _normalize_amendment_letter,
@@ -393,3 +394,41 @@ class TestNoSummaryWithoutOwnText:
         assert _summarize_per_amendment(llm, bill, 1, 1, pdf_text="Celý dokument.") == 0  # type: ignore[arg-type]
         assert llm.asked == []
         assert bill.amendments[0].summary == ""
+
+
+class TestNoRepeatedLLMWork:
+    """A rerun asks the LLM only for what is still missing."""
+
+    def test_only_letters_without_summary_are_asked(self) -> None:
+        bill = BillAmendmentData(
+            period=10,
+            schuze=1,
+            bod=1,
+            ct=231,
+            tisk_nazev="tisk 231",
+            amendments=[
+                AmendmentVote(
+                    letter="A",
+                    vote_number=1,
+                    amendment_text="Změna § 5",
+                    summary="Staré shrnutí.",
+                    summary_warning=True,
+                ),
+                AmendmentVote(letter="B", vote_number=2, amendment_text="Změna § 7"),
+            ],
+        )
+        llm = TestNoSummaryWithoutOwnText._FakeLLM()
+        count = _summarize_per_amendment(llm, bill, 1, 1, pdf_text="Celý dokument.")  # type: ignore[arg-type]
+        a, b = bill.amendments
+        assert llm.asked == ["B"]
+        assert count == 2
+        assert (a.summary, a.summary_warning) == ("Staré shrnutí.", True)
+        assert b.summary == "Vymyšlené shrnutí."
+
+    def test_carry_keeps_bill_summary(self) -> None:
+        old = BillAmendmentData(
+            period=10, schuze=1, bod=1, ct=231, tisk_nazev="t", bill_summary="Zákon mění X."
+        )
+        new = BillAmendmentData(period=10, schuze=1, bod=1, ct=231, tisk_nazev="t")
+        carry_summaries([new], {(1, 1): old})
+        assert new.bill_summary == "Zákon mění X."

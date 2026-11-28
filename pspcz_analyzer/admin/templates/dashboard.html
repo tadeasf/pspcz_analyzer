@@ -7,6 +7,9 @@
     <p>System overview and quick actions</p>
 </div>
 
+<!-- LLM work that did not go through (empty when all is well) -->
+<div hx-get="/admin/partials/llm-issues" hx-trigger="load, every 30s" hx-swap="innerHTML"></div>
+
 <!-- Stat cards -->
 <div class="stats-grid">
     <div class="stat-card"
@@ -45,6 +48,11 @@
         <div class="stat-value">{{ cache_size_mb }} MB</div>
         <div class="stat-sub">{{ disk_free_gb }} GB free</div>
     </div>
+</div>
+
+<div class="card">
+    <div class="card-header">Period queue <a href="/admin/pipelines" class="text-sm">manage</a></div>
+    <div class="card-body" id="queue-status" hx-get="/admin/partials/queue" hx-trigger="load, every 5s" hx-swap="innerHTML"></div>
 </div>
 
 <!-- Periods table -->

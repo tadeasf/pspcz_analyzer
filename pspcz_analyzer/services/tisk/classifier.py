@@ -8,6 +8,7 @@ from loguru import logger
 
 from pspcz_analyzer.config import TISKY_META_DIR
 from pspcz_analyzer.fileio import write_parquet_atomic
+from pspcz_analyzer.services import llm_issues
 from pspcz_analyzer.services.llm import (
     LLMClient,
     create_llm_client,
@@ -74,6 +75,15 @@ def classify_and_save(
 
     llm = create_llm_client()
     use_ai = llm.is_available()
+    if use_ai:
+        llm_issues.clear(cache_dir, period, "classify_and_summarize")
+    elif remaining:
+        llm_issues.record(
+            cache_dir,
+            period,
+            "classify_and_summarize",
+            f"LLM unavailable, {len(remaining)} tisky classified by keywords only",
+        )
     total = len(text_paths)
     fully_done = sum(1 for ct in existing if ct not in incomplete and ct not in force_cts)
 
@@ -280,7 +290,9 @@ def consolidate_topics(
 
     llm = create_llm_client()
     if not llm.is_available():
-        logger.info("[tisk pipeline] LLM not available, skipping topic consolidation")
+        llm_issues.record(
+            cache_dir, period, "consolidate_topics", "LLM unavailable, topic consolidation skipped"
+        )
         return _build_topic_summary_maps(records, period, log=False)
 
     logger.info(

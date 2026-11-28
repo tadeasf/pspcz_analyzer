@@ -27,7 +27,7 @@ from pspcz_analyzer.config import PARQUET_DIR, PERIOD_YEARS
 from pspcz_analyzer.fileio import write_json_atomic
 
 # module import: speeches -> amendments -> tisk -> vote_steno is a cycle when speeches loads first
-from pspcz_analyzer.services import speeches
+from pspcz_analyzer.services import llm_issues, speeches
 from pspcz_analyzer.services.amendments.steno_scraper import (
     PSP_STENO_BASE_TEMPLATE,
     _steno_cache_dir,
@@ -323,8 +323,11 @@ def generate_vote_steno_sync(
     votes = pl.read_parquet(cache_dir / PARQUET_DIR / f"hl_hlasovani_{period}.parquet")
     llm = create_llm_client()
     if not llm.is_available():
-        logger.warning("[vote steno] LLM not available, skipping period {}", period)
+        llm_issues.record(
+            cache_dir, period, "vote_steno", "LLM unavailable, vote questions skipped"
+        )
         return 0
+    llm_issues.clear(cache_dir, period, "vote_steno")
     sittings = sorted(votes["schuze"].unique().to_list())
     total = 0
     for i, schuze in enumerate(sittings, 1):

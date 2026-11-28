@@ -1,0 +1,28 @@
+{# Bare partial – /admin/partials/queue and the /admin/api/queue/* actions. #}
+<div class="flex items-center gap-1 mb-1 flex-wrap">
+    {% if q.current is not none %}
+        <span class="badge badge-running"><span class="pulse-dot"></span> Running period {{ q.current }}</span>
+    {% elif q.paused %}
+        <span class="badge badge-warning">Paused</span>
+    {% elif waiting %}
+        <span class="badge badge-info">Waiting for another pipeline (daily refresh first)</span>
+    {% elif q.pending %}
+        <span class="badge badge-idle">Queued</span>
+    {% else %}
+        <span class="badge badge-idle">Empty</span>
+    {% endif %}
+    {% if q.pending %}<span class="text-sm">Queued: <strong>{{ q.pending | join(", ") }}</strong></span>{% endif %}
+    {% if q.done %}<span class="text-sm text-muted">Done: {{ q.done | join(", ") }}</span>{% endif %}
+</div>
+{% if q.note %}<p class="text-sm" style="color:#c62828; margin: 0.25rem 0;">{{ q.note }}</p>{% endif %}
+{% if q.pending %}
+<div class="flex gap-1">
+    {% if q.paused %}
+    <button type="button" class="btn btn-sm btn-primary" hx-post="/admin/api/queue/resume" hx-target="#queue-status">Resume</button>
+    {% else %}
+    <button type="button" class="btn btn-sm btn-secondary" hx-post="/admin/api/queue/pause" hx-target="#queue-status">Pause</button>
+    {% endif %}
+    <button type="button" class="btn btn-sm btn-danger" hx-post="/admin/api/queue/clear" hx-target="#queue-status"
+            hx-confirm="Drop the whole queue?">Clear</button>
+</div>
+{% endif %}

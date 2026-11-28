@@ -30,13 +30,17 @@ from pspcz_analyzer.models.tisk_models import PeriodData
 from pspcz_analyzer.services.amendments.cache_manager import load_amendments
 from pspcz_analyzer.services.amendments.pipeline import AmendmentPipelineService
 from pspcz_analyzer.services.analysis_cache import analysis_cache
+from pspcz_analyzer.services.coverage import period_coverage
 from pspcz_analyzer.services.data_reader import DataReader
+from pspcz_analyzer.services.period_queue import PeriodQueue
+from pspcz_analyzer.services.period_runs import PeriodRunsMixin
+from pspcz_analyzer.services.search_index import safe_index_period
 from pspcz_analyzer.services.tisk import TiskPipelineService
 
 __all__ = ["DataService", "PeriodData"]
 
 
-class DataService(DataReader):
+class DataService(DataReader, PeriodRunsMixin):
     """Full data service with pipeline orchestration (tisk, amendment, refresh)."""
 
     def __init__(self, cache_dir: Path = DEFAULT_CACHE_DIR) -> None:
@@ -44,6 +48,13 @@ class DataService(DataReader):
         self.tisk_pipeline = TiskPipelineService(cache_dir)
         self.amendment_pipeline = AmendmentPipelineService(cache_dir=cache_dir)
         self._refresh_lock = asyncio.Lock()
+        self.queue = PeriodQueue(
+            cache_dir,
+            self.run_full_period,
+            self.pipelines_busy,
+            self.cancel_period_pipeline,
+            lambda p: period_coverage(cache_dir, p).complete,
+        )
 
     def start_tisk_pipeline(
         self, period: int, mode: TiskMode = TiskMode.FULL, refresh_active: bool = False
@@ -183,6 +194,8 @@ class DataService(DataReader):
                 p,
                 len(period_data.amendment_data),
             )
+            # Last stage of the tisk -> amendment chain (also after the daily refresh)
+            safe_index_period(self.get_period(p), self.tisk_text)
 
         self.amendment_pipeline.start_period(
             period,

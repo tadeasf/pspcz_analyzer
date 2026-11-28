@@ -30,7 +30,7 @@ from pspcz_analyzer.models.pipeline_progress import (
 )
 
 # module import: vote_steno -> amendments -> tisk -> this module is a cycle when vote_steno loads first
-from pspcz_analyzer.services import vote_steno
+from pspcz_analyzer.services import llm_issues, vote_steno
 from pspcz_analyzer.services.cancellation import CancellationFlag, PipelineCancelled
 from pspcz_analyzer.services.llm import LLMUnavailable, deserialize_topics
 from pspcz_analyzer.services.tisk.brief import generate_briefs_sync
@@ -60,6 +60,10 @@ class TiskPipelineService:
         # Set by cancel_all(); makes flags created afterwards start
         # pre-cancelled, so runs started mid-shutdown die immediately.
         self._cancel_all_flag: bool = False
+        # Last stage each period entered (also for runs without progress tracking)
+        self._last_stage: dict[int, PipelineStage] = {}
+        # How each period's last run ended: "done", "cancelled" or "failed"
+        self.last_result: dict[int, str] = {}
 
     @property
     def progress(self) -> PipelineProgress:
@@ -177,6 +181,7 @@ class TiskPipelineService:
 
     def _set_stage(self, period: int, stage: PipelineStage, total: int = 0) -> None:
         """Update the current stage for a period (thread-safe)."""
+        self._last_stage[period] = stage
         with self._progress_lock:
             pp = self._progress.periods.get(period)
             if pp is None:
@@ -544,6 +549,7 @@ class TiskPipelineService:
                     )
 
             self._set_period_status(period, PeriodStatus.COMPLETED)
+            self.last_result[period] = "done"
             logger.info(
                 "[tisk pipeline] Period {} complete (mode={}): {} histories, {} texts, "
                 "{} topics, {} law changes, {} sub-tisk, {} diffs",
@@ -569,16 +575,27 @@ class TiskPipelineService:
                 )
         except PipelineCancelled:
             self._set_period_status(period, PeriodStatus.CANCELLED)
+            self.last_result[period] = "cancelled"
             logger.info("[tisk pipeline] Period {} cancelled", period)
         except asyncio.CancelledError:
+            self.last_result[period] = "cancelled"
             logger.info("[tisk pipeline] Pipeline cancelled for period {}", period)
             raise
         except LLMUnavailable as exc:
             self._set_period_status(period, PeriodStatus.FAILED)
+            self.last_result[period] = "failed"
+            stage = self._last_stage.get(period, PipelineStage.CLASSIFY).value
+            llm_issues.record(
+                self.cache_dir,
+                period,
+                stage if stage in llm_issues.RETRY_PIPELINE else PipelineStage.CLASSIFY.value,
+                f"pipeline stopped: {exc}",
+            )
             logger.error("[tisk pipeline] Period {} stopped, LLM unavailable: {}", period, exc)
             raise
         except Exception:
             self._set_period_status(period, PeriodStatus.FAILED)
+            self.last_result[period] = "failed"
             logger.opt(exception=True).error("[tisk pipeline] Failed for period {}", period)
         finally:
             self._flags.pop(period, None)
@@ -587,6 +604,11 @@ class TiskPipelineService:
         """Check whether the pipeline is running for a given period."""
         task = self._tasks.get(period)
         return task is not None and not task.done()
+
+    def any_running(self) -> bool:
+        """Whether any period run or the all-periods run is still going."""
+        running = any(not t.done() for t in self._tasks.values())
+        return running or (self._all_task is not None and not self._all_task.done())
 
     def get_task(self, period: int) -> asyncio.Task | None:
         """Get the running asyncio.Task for a period, or None if not running."""

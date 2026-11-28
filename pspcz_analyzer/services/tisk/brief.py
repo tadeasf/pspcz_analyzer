@@ -26,6 +26,7 @@ from pspcz_analyzer.config import (
     TISKY_TEXT_DIR,
 )
 from pspcz_analyzer.fileio import write_json_atomic
+from pspcz_analyzer.services import llm_issues
 from pspcz_analyzer.services.llm import LLMClient, create_llm_client, llm_map
 from pspcz_analyzer.services.llm.helpers import _sanitize_llm_input
 
@@ -270,8 +271,11 @@ def generate_briefs_sync(
         return 0
     llm = create_llm_client()
     if not llm.is_available():
-        logger.warning("[briefs] LLM not available, skipping {} briefs", len(todo))
+        llm_issues.record(
+            cache_dir, period, "briefs", f"LLM unavailable, {len(todo)} AI briefs skipped"
+        )
         return 0
+    llm_issues.clear(cache_dir, period, "briefs")
 
     def _one(item: tuple[int, str, str]) -> dict[str, Any] | None:
         if cancel_check:

@@ -14,6 +14,7 @@ from loguru import logger
 
 from pspcz_analyzer.models.amendment_models import AmendmentVote, BillAmendmentData
 from pspcz_analyzer.models.tisk_models import PeriodData, TiskInfo
+from pspcz_analyzer.services import llm_issues
 from pspcz_analyzer.services.amendments.cache_manager import save_amendments
 from pspcz_analyzer.services.amendments.progress import AmendmentProgress
 from pspcz_analyzer.services.llm import LLMClient, LLMUnavailable, create_llm_client, llm_map
@@ -155,9 +156,12 @@ def _summarize_per_amendment(
 
     if not todo:
         return 0
+    kept = sum(1 for a in todo if a.summary)  # carried over from the previous run
+    # Only letters without a summary go to the LLM; summarized ones stay as they are
+    todo = [a for a in todo if not a.summary]
+    if not todo:
+        return kept
     amendments_meta = [_build_amendment_meta(a) for a in todo]
-    if all(a.summary for a in todo):
-        return len(todo)  # all carried over from the previous run (carry_summaries)
 
     amendments_with_text = sum(1 for a in amendments_meta if a.get("amendment_text"))
     logger.debug(
@@ -193,7 +197,7 @@ def _summarize_per_amendment(
             total_bills,
             bill.tisk_nazev[:60],
         )
-        return 0
+        return kept
 
     logger.debug(
         "[amendment pipeline] cs_map keys={} en_map keys={} amend letters={}",
@@ -222,13 +226,15 @@ def _summarize_per_amendment(
         )
 
     logger.info(
-        "[amendment pipeline] [{}/{}] per-amendment summaries: {}/{} amendments got summaries",
+        "[amendment pipeline] [{}/{}] per-amendment summaries: {}/{} amendments got summaries "
+        "({} kept from the previous run)",
         bill_index,
         total_bills,
         count,
         len(amendments_meta),
+        kept,
     )
-    return count
+    return kept + count
 
 
 def _summarize_bill(
@@ -250,8 +256,8 @@ def _summarize_bill(
         text: Amendment PDF text (or the first amendment text), "" when none.
 
     Returns:
-        ``(source, amendments summarized)``; source is ``tisk``, ``llm``, ``llm_failed``
-        or ``skip`` (no summary to reuse and no text).
+        ``(source, amendments summarized)``; source is ``tisk``, ``kept`` (earlier
+        run), ``llm``, ``llm_failed`` or ``skip`` (no summary to reuse and no text).
     """
     brief = (tisk.brief or {}) if tisk else {}
     if brief.get("cs", {}).get("shrnuti"):
@@ -271,6 +277,8 @@ def _summarize_bill(
             len(bill.bill_summary),
             len(bill.bill_summary_en),
         )
+    elif bill.bill_summary:
+        source = "kept"  # summarized by an earlier run (carry_summaries)
     elif text:
         cs, en = _summarize_bill_text(
             llm, text, bill.tisk_nazev, bill_index=i + 1, total_bills=total
@@ -318,8 +326,14 @@ def _summarize_amendments(
     """
     llm = create_llm_client()
     if not llm.is_available():
-        logger.info("[amendment pipeline] LLM unavailable, skipping amendment summarization")
+        llm_issues.record(
+            cache_dir,
+            period,
+            "llm_summarize",
+            "LLM unavailable, amendment summaries skipped",
+        )
         return
+    llm_issues.clear(cache_dir, period, "llm_summarize")
 
     logger.info(
         "[amendment pipeline] LLM summarization starting: provider={} model={} bills={}",
@@ -335,7 +349,7 @@ def _summarize_amendments(
     progress.summaries_failed = 0
 
     pdf_text_map = ct_to_pdf_text or {}
-    tisk_reused = 0
+    reused = 0
     llm_generated = 0
     summarized_since_save = 0
 
@@ -362,8 +376,8 @@ def _summarize_amendments(
         match source:
             case "skip":
                 continue
-            case "tisk":
-                tisk_reused += 1
+            case "tisk" | "kept":
+                reused += 1
             case "llm":
                 llm_generated += 1
             case _:
@@ -393,11 +407,11 @@ def _summarize_amendments(
     elapsed = progress.elapsed
     logger.info(
         "[amendment pipeline] LLM summarization complete: {}/{} bill summaries "
-        "({} tisk-reused, {} LLM-generated), {} failed, "
+        "({} reused, {} LLM-generated), {} failed, "
         "{} per-amendment summaries ({:.1f}s elapsed)",
         progress.summaries_completed,
         len(bills),
-        tisk_reused,
+        reused,
         llm_generated,
         progress.summaries_failed,
         progress.amendment_summaries_completed,

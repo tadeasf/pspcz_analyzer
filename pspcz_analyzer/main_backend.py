@@ -12,6 +12,7 @@ from pspcz_analyzer.admin.auth import AdminAuthMiddleware
 from pspcz_analyzer.admin.corrections import router as corrections_router
 from pspcz_analyzer.admin.log_stream import log_broadcaster
 from pspcz_analyzer.admin.pipeline_history import PipelineHistory
+from pspcz_analyzer.admin.queue_routes import router as queue_router
 from pspcz_analyzer.admin.routes import router as admin_router
 from pspcz_analyzer.config import ADMIN_PASSWORD_HASH, ADMIN_PORT, DEFAULT_PERIOD, DEV
 from pspcz_analyzer.logging_config import setup_logging
@@ -47,6 +48,8 @@ async def lifespan(app: FastAPI):
 
     # Start background tisk pipeline for all periods (newest first)
     svc.start_all_tisk_pipelines()
+    # Continue a queue left by the previous run (it waits for the startup run)
+    svc.queue.ensure_running()
 
     # Start daily data refresh scheduler
     refresh_svc = DailyRefreshService(svc)
@@ -58,6 +61,7 @@ async def lifespan(app: FastAPI):
     # Graceful shutdown: request cooperative cancellation of both
     # pipelines, then wait for their worker threads to drain
     await refresh_svc.stop()
+    await svc.queue.stop()
     svc.tisk_pipeline.cancel_all()
     svc.amendment_pipeline.cancel_all()
     await svc.tisk_pipeline.wait_stopped()
@@ -84,6 +88,7 @@ app.add_middleware(AdminAuthMiddleware)
 # Mount admin routes
 app.include_router(admin_router)
 app.include_router(corrections_router)
+app.include_router(queue_router)
 
 
 @app.get("/")
