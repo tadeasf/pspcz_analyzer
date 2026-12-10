@@ -14,7 +14,7 @@ concurrency:
 jobs:
   deploy:
     name: Deploy documentation
-    runs-on: [self-hosted, linux, master]
+    runs-on: [self-hosted, linux, arch]
     steps:
       - uses: actions/checkout@v4
         with:
