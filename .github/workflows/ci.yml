@@ -12,7 +12,8 @@ concurrency:
 jobs:
   lint:
     name: Lint
-    runs-on: ubuntu-latest
+    # a public repo: pull requests from forks run on GitHub's runners, never on the server
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted", "linux", "arch"]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -34,7 +35,8 @@ jobs:
 
   test-unit:
     name: Unit Tests
-    runs-on: ubuntu-latest
+    # a public repo: pull requests from forks run on GitHub's runners, never on the server
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted", "linux", "arch"]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -58,7 +60,8 @@ jobs:
 
   docs:
     name: Docs Build
-    runs-on: ubuntu-latest
+    # a public repo: pull requests from forks run on GitHub's runners, never on the server
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted", "linux", "arch"]') }}
     steps:
       - uses: actions/checkout@v4
 
