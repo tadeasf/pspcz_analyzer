@@ -226,7 +226,8 @@ def _labels_and_documents(letter: str, raw_text: str) -> tuple[list[str], dict[s
     """
     if lettered := _lettered_parts(letter, raw_text):
         return [letter, *lettered], {}
-    part_re = re.compile(rf" *{letter}\.? ?(\d+(?:\.\d+)?)\.?(?!\S)")
+    # also "B7.V části druhé", "C.3.(SD 3114)" without a space
+    part_re = re.compile(rf" *{letter}\.? ?(\d+(?:\.\d+)?)(?:\.(?=[^\W\d]|\()|\.?(?!\S))")
     tokens: list[tuple[int, str, str]] = []  # (line, "part" or "sd", value)
     for i, line in enumerate(raw_text.split("\n")):
         part = part_re.match(line)

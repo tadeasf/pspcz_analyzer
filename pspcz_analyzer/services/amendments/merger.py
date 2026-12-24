@@ -15,10 +15,10 @@ from loguru import logger
 from pspcz_analyzer.models.amendment_models import AmendmentVote, BillAmendmentData
 from pspcz_analyzer.models.tisk_models import PeriodData
 from pspcz_analyzer.services.amendment_letters import (
+    in_doubt,
     is_committee_name,
     names_submitter,
     surname_stem,
-    unassigned_votes,
 )
 from pspcz_analyzer.services.amendments.pdf_parser import PdfAmendment, parse_amendment_pdf
 from pspcz_analyzer.services.tisk.io import (
@@ -258,15 +258,23 @@ def _missing_parts(pdf: PdfAmendment, named: list[AmendmentVote]) -> list[Amendm
     have = {k.strip().upper() for a in named for k in [a.letter, *a.grouped_with]}
     if key in have:
         return []
-    parts = dict.fromkeys(s.label.replace(".", "") for s in pdf.sub_amendments)
-    numbered = [k for labels in pdf.documents.values() for k in labels]  # number_by_order
-    if not parts and {k for k in have if k.startswith(key)} <= set(numbered):
-        parts = dict.fromkeys(numbered)
+    ours = [k for k in have if k.startswith(key)]
+    parts = [s.label.replace(".", "") for s in pdf.sub_amendments]
+    numbered = [k for labels in pdf.documents.values() for k in labels]
+    # numbers given by number_by_order can differ from the ones the House uses
+    by_order = set(pdf.labels[1:]) <= set(numbered)
+    if not by_order or all(any(_overlap(k, n) for n in numbered) for k in ours):
+        parts += [k for k in pdf.labels[1:] if not any(_overlap(k, p) for p in parts)]
     return [
         _pdf_entry(pdf, part)
-        for part in parts
-        if part.upper() not in have and not any(k.startswith(f"{part.upper()}.") for k in have)
+        for part in dict.fromkeys(parts)
+        if not any(_overlap(part.upper(), k) for k in have)
     ]
+
+
+def _overlap(a: str, b: str) -> bool:
+    """Whether two parts are the same or one holds the other ("D2" and "D2.1")."""
+    return f"{a}.".startswith(f"{b}.") or f"{b}.".startswith(f"{a}.")
 
 
 def _pdf_entry(pdf: PdfAmendment, letter: str) -> AmendmentVote:
@@ -312,7 +320,7 @@ def _assign_submitter_letters(merged: list[AmendmentVote]) -> None:
         _take_letter(vote, opened[0], merged)
 
 
-def _correct_letters_by_submitter(merged: list[AmendmentVote]) -> None:
+def _correct_letters_by_submitter(merged: list[AmendmentVote], labels: set[str]) -> None:
     """Move a vote on a letter already voted on to the open letter of the MP it names.
 
     "návrh poslance Bendla označený jako B4" after the vote on Smetana's B4 is Bendl's E4
@@ -320,6 +328,7 @@ def _correct_letters_by_submitter(merged: list[AmendmentVote]) -> None:
 
     Args:
         merged: Entries of one bill, mutated in place.
+        labels: Letters of the amendment document and their numbered parts.
     """
     votes = [a for a in merged if a.vote_number and a.letter]
     seen: set[str] = set()
@@ -328,8 +337,9 @@ def _correct_letters_by_submitter(merged: list[AmendmentVote]) -> None:
         names = [n for n in vote.submitter_names if not is_committee_name(n)]
         if (
             names
-            # "A1" said after the vote on the whole A is no letter of the document
-            and (letter in seen or letter[0] in seen and not vote.pdf_submitter_names)
+            # "A1" said after the vote on the whole A, when the document has no A1 (it has A8 in
+            # 8/992/459: "drobnosti vůči pozměňovacím návrhům pana kolegy Válka")
+            and (letter in seen or letter[0] in seen and letter not in labels)
             and not (vote.grouped_with or any(names_submitter(n, vote) for n in names))
         ):
             opened = [
@@ -361,7 +371,8 @@ def join_readings(bills: list[BillAmendmentData]) -> None:
 
     Every entry of the bill got all letters of the document. A letter voted on in one
     sitting is not "not voted" in the other; one voted in neither stays once, in the entry
-    with an unassigned vote (its fate is unknown), else in the one with the final vote.
+    with an unassigned vote that can be on it (its fate is unknown), else in the one with the
+    final vote.
 
     Args:
         bills: List of bill amendment data (mutated in-place).
@@ -372,7 +383,7 @@ def join_readings(bills: list[BillAmendmentData]) -> None:
     for entries in by_ct.values():
         if len(entries) < 2:
             continue
-        keep = max(entries, key=lambda b: (unassigned_votes(b) > 0, b.final_vote is not None))
+        keep = max(entries, key=lambda b: b.final_vote is not None)
         decided = {
             k.strip().upper()
             for b in entries
@@ -389,11 +400,14 @@ def join_readings(bills: list[BillAmendmentData]) -> None:
                 if not (a.vote_number or a.is_withdrawn or a.is_unvotable):
                     if not _is_decided(key, decided | undecided.keys()):
                         undecided[key] = a
+        entry_of = {
+            k: next((b for b in (keep, *entries) if in_doubt(a, b)), keep)
+            for k, a in undecided.items()
+        }
         for bill in entries:
             bill.amendments = [
                 a for a in bill.amendments if a.vote_number or a.is_withdrawn or a.is_unvotable
-            ]
-        keep.amendments += undecided.values()
+            ] + [a for k, a in undecided.items() if entry_of[k] is bill]
 
 
 def _is_decided(letter: str, decided: set[str]) -> bool:
@@ -509,7 +523,7 @@ def _merge_pdf_and_steno(
                 merged.append(steno_leftover)
                 total_steno_only += 1
 
-        _correct_letters_by_submitter(merged)
+        _correct_letters_by_submitter(merged, {k for p in pdf_amendments for k in p.labels})
         _assign_submitter_letters(merged)
         bill.amendments = merged
 

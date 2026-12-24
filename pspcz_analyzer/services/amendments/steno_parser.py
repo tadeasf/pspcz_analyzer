@@ -86,14 +86,16 @@ _SAME_AS_RE = re.compile(
 # "byl podán velice podobný návrh C3", "zrušení pozměňujícího návrhu A1", "ani ten návrh A4",
 # "k návrhu výboru, který budeme hlasovat pod písmenem A následně", "o úpravu návrhu A7",
 # "Je to návrh, který upřesňuje A12", "O pozměňovacím návrhu C2 nebudu hovořit",
-# "B2, který byl alternativní k A55, B3, …": not what is voted on
+# "B2, který byl alternativní k A55, B3, …", "jako poslední jsme hlasovali paní kolegyni
+# Jarošovou H8": not what is voted on
 _OTHER_LETTER_RE = re.compile(
     rf"\b(?:podobn\w+|zrušení|ani(?:\s+ten)?)\s+(?:pozměň\w+\s+)?návrhu?\s+{LETTER_LIST}|"
     rf"\bkter\w+\s+upřesňuje\s+{LETTER_LIST}|"
     rf"\bO\s+(?:pozměň\w+\s+)?návrhu\s+{LETTER_LIST}\s+nebudu\s+hovořit|"
     rf"\bkterý\s+budeme\s+hlasovat\s+pod\s+písmenem\s+{LETTER_LIST}\s+následně|"
     rf"\bo\s+úpravu\s+(?:pozměň\w+\s+)?návrhu\s+{LETTER_LIST}|\bjiž\s+odsouhlasen\w+\s+{LETTER_LIST}|"
-    rf"(?:,\s+kter\w+\s+\w+|\s+-)\s+alternativní\s+k\s+{LETTER}\b",
+    rf"(?:,\s+kter\w+\s+\w+|\s+-)\s+alternativní\s+k\s+{LETTER}\b|"
+    rf"\bposlední\s+jsme\s+hlasovali\s+(?:\w+\s+){{0,3}}{LETTER_LIST}",
     re.IGNORECASE,
 )
 # "A1 hospodářského výboru a A4 až A10"
@@ -123,6 +125,8 @@ _CORRECTED_RE = re.compile(
 _EXCEPT_RE = re.compile(
     r"(?:(?<=\b[A-Z])1\s+až\s+[A-Z]\d+)?\s+(?:s\s+výjimkou|kromě|bez\s+(?:\w+\s+)?ustanovení)\b.*"
 )
+# "o bodech A1 až A23 kromě těch pěti vyjmutých bodů": the ones not voted on yet (9/289/179)
+_REST_RE = re.compile(rf"\b({LETTER}\s+až\s+{LETTER})\s+kromě\s+těch\b")
 # "(Poslankyně Válková: A3 se vynechala.)", "(Je to A12?)"
 _REMARK_RE = re.compile(r"\([^():]{3,60}:[^()]*\)|\([^()]*\?\)")
 # In "Pozměňovací návrh k pozměňovacímu návrhu D" and "A2 ve znění schváleného bodu L" the
@@ -442,6 +446,8 @@ _PREVIOUS_UNVOTABLE_RE = re.compile(
 
 # "Vzhledem k tomu, že nebyl přijat návrh N, můžeme hlasovat návrh C": N is only the reason
 _REASON_RE = re.compile(
+    # "Tady vás upozorním, že v rámci změny procedury zůstává bod C8505" (8/911/6)
+    r"\bv\s+rámci\s+změny\s+procedury\s+zůstává\s+bod\b.*|"
     # "Tím jsme se vypořádali se všemi návrhy pod písmenem F a nyní další skupina X19 až X24"
     r"\bvypořádali\s+(?:jsme\s+)?(?:se\s+)?s[e]?\s[^.]*?(?=\ba\s+nyní\b)|"
     r"\bs\s+ohledem\s+na\s+to,?\s+že\b.*?,\s+(?=(?:budeme|můžeme)\b)"
@@ -567,11 +573,11 @@ _SUBMITTER_NAVRH_RE = re.compile(
 
 
 # "Začneme kolegou Chvojkou", "Jsme u enka, což je kolega Janda",
-# "o pozměňovacím návrhu Bartoň B7096", "návrh pana Juříčka"
+# "o pozměňovacím návrhu Bartoň B7096", "návrh pana Juříčka", "návrh opět pana Tomáše Martínka"
 _SUBMITTER_SHORT_RE = re.compile(
     r"\b(?:(?:začneme|což\s+je|skupina\s+poslanců,)\s+koleg\w+\s+|"
     r"návrhu\s+(?:PN\s+)?(?=[A-Z]\S+\s+[A-Z]?\s?\d{4}\b)|"
-    r"návrh\w*\s+(?:pana|paní)\s+|"
+    r"návrh\w*\s+(?:opět\s+)?(?:pana|paní)\s+(?:[A-ZČĎŇŘŠŤŽ][^\W\d]+\s+(?=[A-ZČĎŇŘŠŤŽ]))?|"
     r"pozměňovacím\s+návrhu\s+[A-ZČĎŇŘŠŤŽ][^\W\d]+\s+(?=[A-ZČĎŇŘŠŤŽ][^\W\d]+ové\b))"  # 8/696/71
     r"([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]+)"
 )
@@ -983,6 +989,10 @@ def _block_letters(
     sentences = _votable_sentences(block_text, voted)
     unvotable = _unvotable_letters(block_text)
     for sentence in sentences:
+        rest = _REST_RE.search(sentence)
+        if rest and (left := [k for k in split_letters(rest.group(1)) if k not in voted]):
+            latest = [left, *latest]
+            continue
         # "pojďme tedy hlasovat o A3" after a dispute whether A3 can be voted
         asked = {k for raw in _ASKED_RE.findall(sentence) for k in split_letters(raw)}
         closed = {*withdrawn, *(k for k in unvotable if k not in asked)}
@@ -1058,6 +1068,10 @@ def _document_letters(
     else:
         return []
     named = [k for labels in found for k in labels]
+    # "pod bodem F8551, hlasování o A6, A7, A9 …": the letters asked for after the number (8/911/7)
+    after = sentence[sentence.rfind(numbers[-1]) :] if numbers else ""
+    if any(letter in split_letters(raw) for raw in _ASKED_RE.findall(after)):
+        return []
     if not named or {letter, *grouped} & set(named) or any(letter.startswith(k) for k in named):
         return []
     return named if all(len(labels) == 1 for labels in found) else []

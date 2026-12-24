@@ -177,6 +177,11 @@ def unassigned_votes(bill: BillAmendmentData) -> int:
     return len(_unassigned(bill))
 
 
+def in_doubt(amend: AmendmentVote, bill: BillAmendmentData) -> bool:
+    """Whether a vote of the 3rd reading we could not tie to any letter can be on this one."""
+    return any(_can_concern(v, amend, bill) for v in _unassigned(bill))
+
+
 def _can_concern(vote: AmendmentVote, amend: AmendmentVote, bill: BillAmendmentData) -> bool:
     """Whether a vote without a letter can be the vote on this letter.
 

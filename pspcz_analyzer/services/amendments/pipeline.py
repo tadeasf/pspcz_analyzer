@@ -311,7 +311,7 @@ def _run_parse_stages(
             )
             valid = set(schuze_bod_votes.filter(~is_void).get_column("cislo").to_list())
             void = set(schuze_bod_votes.filter(is_void).get_column("cislo").to_list())
-            void |= void_votes(html, frozenset(valid))
+            void |= void_votes(html, frozenset(valid | void))
             amendments, confidence, warnings = parse_steno_amendments(
                 html,
                 period=period,
