@@ -13,6 +13,7 @@ from pspcz_analyzer.config import (
     TISKY_PDF_DIR,
 )
 from pspcz_analyzer.fileio import stream_to_atomic
+from pspcz_analyzer.psp_http import psp_client
 from pspcz_analyzer.services.tisk.io.scraper import get_best_pdf
 
 
@@ -22,7 +23,7 @@ def _stream_pdf(url: str, dest: Path) -> None:
     On failure ``dest`` is left untouched (never a partial PDF), so a stale
     cached copy survives a failed re-download.
     """
-    with httpx.Client(timeout=60, follow_redirects=True) as client:
+    with psp_client(timeout=60) as client:
         with client.stream("GET", url) as response:
             response.raise_for_status()
             stream_to_atomic(response, dest)

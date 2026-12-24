@@ -76,7 +76,7 @@ def _ensure_tisk_histories(
     stale_cts = [
         ct
         for ct, h in history_map.items()
-        if (h.amendment_tisk_ct1 is None and h.stages)
+        if (h.amendment_tisk_idd is None and h.stages)
         or h.parser_version < HISTORY_PARSER_VERSION
         or (refresh_active and h.current_status not in TERMINAL_TISK_STATUSES)
     ]

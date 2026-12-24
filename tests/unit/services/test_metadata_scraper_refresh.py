@@ -31,7 +31,8 @@ def _cache_history(cache_dir: Path, ct: int, status: str) -> None:
         period=PERIOD,
         current_status=status,
         stages=[TiskHistoryStage(stage_type="3_cteni", label="3. čtení")],
-        amendment_tisk_ct1=5,  # non-None: migration path will not trigger
+        amendment_tisk_ct1=5,
+        amendment_tisk_idd=277926,  # known document: no re-scrape for it
     )
     save_history_json(hist, _hist_path(cache_dir, ct))
 
@@ -100,3 +101,16 @@ def test_old_parser_version_rescrapes_even_terminal(
     reloaded = load_history_json(path)
     assert reloaded is not None
     assert reloaded.parser_version == HISTORY_PARSER_VERSION
+
+
+def test_unresolved_amendment_document_is_scraped_again(
+    cache_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    # psp.cz dropped the document's page once: the history knows its number but not its file
+    path = _hist_path(cache_dir, 2)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["amendment_tisk_idd"] = None
+    path.write_text(json.dumps(data), encoding="utf-8")
+    calls = _patch_scraper(monkeypatch)
+    metadata_scraper.scrape_histories_sync(PERIOD, [1, 2], cache_dir)
+    assert calls == [2]

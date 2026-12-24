@@ -74,8 +74,8 @@ def scrape_histories_sync(
                 needs_refresh = h.parser_version < HISTORY_PARSER_VERSION or (
                     force_active and h.current_status not in TERMINAL_TISK_STATUSES
                 )
-                # One-time migration: history predates amendment sub-tisk scraping
-                needs_migration = h.amendment_tisk_ct1 is None and bool(h.stages)
+                # No amendment document yet, or its page failed to load last time
+                needs_migration = h.amendment_tisk_idd is None and bool(h.stages)
                 if needs_refresh or needs_migration:
                     h_fresh = scrape_tisk_history(period, ct)
                     if h_fresh and (needs_refresh or h_fresh.amendment_tisk_ct1 is not None):

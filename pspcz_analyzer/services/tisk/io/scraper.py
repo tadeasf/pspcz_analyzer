@@ -11,6 +11,7 @@ from pspcz_analyzer.config import (
     PSP_SUBTISKT_URL_TEMPLATE,
     PSP_TISKT_URL_TEMPLATE,
 )
+from pspcz_analyzer.psp_http import psp_client
 
 
 @dataclass
@@ -35,7 +36,7 @@ def scrape_tisk_documents(period: int, ct: int) -> list[TiskDocument]:
     url = PSP_TISKT_URL_TEMPLATE.format(period=period, ct=ct)
     logger.debug("Scraping tisk documents: {}", url)
 
-    with httpx.Client(timeout=30, follow_redirects=True) as client:
+    with psp_client() as client:
         resp = client.get(url)
         resp.raise_for_status()
 
@@ -108,7 +109,7 @@ def _scrape_subtisk_page(period: int, ct: int, ct1: int) -> list[TiskDocument] |
     logger.debug("Scraping sub-tisk page: {}", url)
 
     try:
-        with httpx.Client(timeout=30, follow_redirects=True) as client:
+        with psp_client() as client:
             resp = client.get(url)
             resp.raise_for_status()
     except httpx.HTTPStatusError as e:

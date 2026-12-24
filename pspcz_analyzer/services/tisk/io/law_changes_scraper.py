@@ -10,7 +10,6 @@ import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-import httpx
 from bs4 import BeautifulSoup, Tag
 from loguru import logger
 
@@ -21,6 +20,7 @@ from pspcz_analyzer.config import (
     TISKY_META_DIR,
     TISKY_RELATED_BILLS_DIR,
 )
+from pspcz_analyzer.psp_http import psp_client
 
 # Regex to extract idsb parameter from tisky.sqw links
 _IDSB_RE = re.compile(r"idsb=(\d+)", re.IGNORECASE)
@@ -123,7 +123,7 @@ def scrape_proposed_law_changes(
     logger.debug("Scraping law changes: {}", url)
 
     try:
-        with httpx.Client(timeout=30, follow_redirects=True) as client:
+        with psp_client() as client:
             resp = client.get(url)
             resp.raise_for_status()
     except Exception:
@@ -199,7 +199,7 @@ def scrape_related_bills(idsb: int) -> list[RelatedBill]:
     logger.debug("Scraping related bills: {}", url)
 
     try:
-        with httpx.Client(timeout=30, follow_redirects=True) as client:
+        with psp_client() as client:
             resp = client.get(url)
             resp.raise_for_status()
     except Exception:

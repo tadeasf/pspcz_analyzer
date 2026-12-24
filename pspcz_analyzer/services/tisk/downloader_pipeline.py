@@ -4,7 +4,6 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-import httpx
 import pymupdf
 from loguru import logger
 
@@ -14,6 +13,7 @@ from pspcz_analyzer.config import (
     TISKY_PDF_DIR,
     TISKY_TEXT_DIR,
 )
+from pspcz_analyzer.psp_http import psp_client
 from pspcz_analyzer.services.tisk.io import get_best_pdf
 
 pymupdf.TOOLS.mupdf_display_warnings(False)
@@ -31,7 +31,7 @@ def download_one(period: int, ct: int, idd: int, cache_dir: Path, force: bool) -
 
     url = f"{PSP_ORIG2_BASE_URL}?idd={idd}"
     try:
-        with httpx.Client(timeout=60, follow_redirects=True) as client:
+        with psp_client(timeout=60) as client:
             with client.stream("GET", url) as response:
                 response.raise_for_status()
                 with open(dest, "wb") as f:
