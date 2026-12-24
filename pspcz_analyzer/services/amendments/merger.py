@@ -166,7 +166,7 @@ def _pop_numeric_variants(
     keys_to_pop = [
         key
         for key in sorted(steno_by_letter.keys())
-        if key.startswith(pdf_letter) and key[len(pdf_letter) :].isdigit()
+        if key.startswith(pdf_letter) and key[len(pdf_letter) :].replace(".", "").isdigit()
     ]
     for key in keys_to_pop:
         matches.extend(steno_by_letter.pop(key))
@@ -250,7 +250,11 @@ def _missing_parts(pdf: PdfAmendment, named: list[AmendmentVote]) -> list[Amendm
     if key in have:
         return []
     parts = dict.fromkeys(s.label.replace(".", "") for s in pdf.sub_amendments)
-    return [_pdf_entry(pdf, part) for part in parts if part not in have]
+    return [
+        _pdf_entry(pdf, part)
+        for part in parts
+        if part.upper() not in have and not any(k.startswith(f"{part.upper()}.") for k in have)
+    ]
 
 
 def _pdf_entry(pdf: PdfAmendment, letter: str) -> AmendmentVote:
@@ -356,12 +360,8 @@ def _merge_pdf_and_steno(
         for pdf_amend in pdf_amendments:
             pdf_key = pdf_amend.letter.strip().upper()
 
-            # Try exact match first
-            steno = _pop_letter(steno_by_letter, pdf_key)
-            steno_matches: list[AmendmentVote] = [steno] if steno else []
-            # a repeated vote on the letter replaces the first one, so it needs the PDF data too
-            while steno and any(a.is_revote for a in steno_by_letter.get(pdf_key, [])[:1]):
-                steno_matches.append(steno_by_letter[pdf_key].pop(0))
+            # Try exact match first: every vote on the letter, a repeated one and variants too
+            steno_matches = steno_by_letter.pop(pdf_key, [])
 
             # Try numeric variants: "A" matches steno "A1", "A2", "A3"
             if not steno_matches:
@@ -374,7 +374,7 @@ def _merge_pdf_and_steno(
                 for grouped_letter in s.grouped_with:
                     gl = grouped_letter.strip().upper()
                     # Extract base letter (e.g. "F2" -> "F")
-                    base = gl.rstrip("0123456789")
+                    base = gl.rstrip("0123456789.")
                     grouped_entry = _pop_letter(steno_by_letter, base) if base else None
                     if grouped_entry is not None and grouped_entry not in steno_matches:
                         steno_matches.append(grouped_entry)

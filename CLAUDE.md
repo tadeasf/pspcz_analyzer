@@ -168,9 +168,9 @@ Background pipeline for parliamentary print (tisk) enrichment. Runs as asyncio t
 
 Background pipeline for third-reading amendment voting analysis. Runs as asyncio tasks, coordinated by `AmendmentPipelineService`:
 - **`pipeline.py`** — Orchestrator: identify → download PDFs → scrape steno → merge → resolve votes → resolve submitters → summarize → cache
-- **`pdf_parser.py`** — Downloads and parses amendment PDFs, extracts amendment number, proposed changes, justification
+- **`pdf_parser.py`** — Parses the consolidated amendment document: letters (A to Z, then Aa, Bb …; headers without a title only in their place of the alphabet), numbered parts (`labels`) and which letter each sněmovní dokument became (`documents`, "2068" -> B8)
 - **`steno_scraper.py`** — Scrapes stenographic record pages from psp.cz for third-reading sessions
-- **`steno_parser.py`** - One block per announced vote -> letter, result, stances; drops votes that `hl_hlasovani` assigns to other agenda items (`foreign_votes`; steno pages are shared by neighbouring items)
+- **`steno_parser.py`** - One block per announced vote -> letter, result, stances; drops votes that `hl_hlasovani` assigns to other agenda items (`foreign_votes`; steno pages are shared by neighbouring items). The last sentence of a lead-in that names a letter counts, and the sněmovní dokument number in it corrects a misread letter. A letter voted again is a re-vote (the last result counts) unless the lead-in calls it a variant or a part; then one passed vote makes the letter accepted (`amendment_letters.bill_letters`)
 - **`steno_vote_pages.py`** - Finds (binary search over the sitting) the steno pages of votes that `hl_hlasovani` gives to the item but its own page range misses
 - **`steno_withdrawals.py`** - Letters withdrawn in the 3rd reading ("zpětvzetí ... H1 a H2") and letter lists with ranges ("B1 až B6")
 - **`submitter_resolver.py`** — Resolves amendment submitter names to MP records, handles name variations

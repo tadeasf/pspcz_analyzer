@@ -6,6 +6,7 @@ Each lead-in is shortened from a real 3rd reading (bill and vote number in the c
 import polars as pl
 
 from pspcz_analyzer.models.amendment_models import AmendmentVote, BillAmendmentData
+from pspcz_analyzer.services.amendment_letters import bill_letters
 from pspcz_analyzer.services.amendments.identifier import _resolve_vote_ids
 from pspcz_analyzer.services.amendments.steno_parser import parse_steno_amendments
 from pspcz_analyzer.services.amendments.steno_withdrawals import withdrawn_letters
@@ -145,3 +146,83 @@ def test_official_result_wins_over_the_steno() -> None:  # tisk 324, vote 429
     _resolve_vote_ids([bill], _Period())  # type: ignore[arg-type]
     assert [a.result for a in bill.amendments] == ["rejected", "accepted"]
     assert bill.parse_warnings == ["Vote 429: steno read as accepted, officially rejected"]
+
+
+def _letters(steno: str, **kwargs: object) -> list[list[str]]:
+    """Letters of each vote, the vote's own and the grouped ones."""
+    votes = parse_steno_amendments(START + steno, **kwargs)[0]  # type: ignore[arg-type]
+    return [[a.letter, *a.grouped_with] for a in votes if a.vote_number]
+
+
+PASSED = "pro 90, proti 3. Návrh byl přijat."
+
+
+def test_document_number_corrects_a_misread_letter() -> None:  # tisk 174, votes 541, 556, 533
+    known = frozenset({"B", "B8", "B11", "K", "M", "N"})
+    documents = {"2068": ["B8"], "2094": ["M"], "2097": ["N"], "2080": ["B11"]}
+    steno = (
+        "Máme návrh P8, sněmovní dokument 2068. "
+        + TALLY.format(n=1, r=PASSED)
+        + "Návrh N sněmovní dokument 2094. "
+        + TALLY.format(n=2, r=PASSED)
+        # the document of a withdrawn letter does not decide on the letter named after it
+        + "Přistoupíme k návrhu H4, sněmovní dokument 2080. Ten byl stažen. Máme tady návrh K, "
+        "sněmovní dokument 20708. " + TALLY.format(n=3, r=PASSED)
+    )
+    assert _letters(steno, known_letters=known, documents=documents) == [["B8"], ["M"], ["K"]]
+
+
+def test_last_named_letter_is_voted() -> None:
+    known = frozenset({"A", "B", "B4", "B5", "E", "E5", "E6", "G", "G6", "I", "I3", "F5"})
+    for steno, letter in (
+        # tisk 72, vote 227
+        ("Měli hlasovat o I. Nebudeme hlasovat o I a přecházíme k bodu E6. Ano, bod E6.", "E6"),
+        # period 8, tisk 326, vote 100
+        ("Nyní návrh G6. Pokud by nebyl přijat, budeme hlasovat o I3, který je podobný.", "G6"),
+        # tisk 216, vote 571
+        ("Budeme hlasovat o návrhu B. Je to identický návrh jako paní kolegyně, A1.", "B"),
+        # tisk 115, vote 476
+        ("Je zde návrh pod označením F5. (Poslankyně Válková: A3 se vynechala. Ne.)", "F5"),
+    ):
+        assert _letters(f"{steno} " + TALLY.format(n=1, r=PASSED), known_letters=known) == [
+            [letter]
+        ], steno
+
+
+def test_letter_after_a_withdrawn_one_is_not_withdrawn() -> None:  # period 9, tisk 287, vote 47
+    text = "Pozměňovací návrh C byl stažen, tudíž přecházíme k pozměňovacímu návrhu D poslance."
+    assert withdrawn_letters(text) == ["C"]
+
+
+def test_dotted_doubled_and_grouped_letters() -> None:
+    known = frozenset({"B7", "B", "Cc", "H4", "H5", "C10", "G"})
+    for steno, letters in (
+        ("Pozměňovací návrh B7.2 až B7.4 en bloc.", ["B7.2", "B7.3", "B7.4"]),  # tisk 48, vote 96
+        ("Následuje pozměňovací návrh Cc, dokument 1290.", ["Cc"]),  # tisk 67, vote 15
+        ("Jedním hlasováním návrh H4, dokument 1; návrh H5, dokument 2.", ["H4", "H5"]),
+        ("Je zde návrh C10. Hlasuje se společně s pozměňovacím návrhem G.", ["C10", "G"]),
+    ):
+        assert _letters(f"{steno} " + TALLY.format(n=1, r=PASSED), known_letters=known) == [
+            letters
+        ], steno
+
+
+def test_series_voted_again_replaces_the_first_results() -> None:  # period 9, tisk 688, vote 121
+    again = "Návrh B1, garanční výbor doporučuje. "
+    steno = again + TALLY.format(n=114, r=PASSED) + "Návrh A. " + TALLY.format(n=120, r=PASSED)
+    steno += again + TALLY.format(n=121, r="pro 84, proti 28. Návrh byl zamítnut.")
+    votes = parse_steno_amendments(START + steno, known_letters=frozenset({"A", "B1"}))[0]
+    assert [(a.vote_number, a.is_revote, a.original_vote_number) for a in votes] == [
+        (114, False, None),
+        (120, False, None),
+        (121, True, 114),
+    ]
+
+
+def test_one_passed_variant_accepts_the_letter() -> None:  # tisk 285, votes 58, 59
+    steno = "Návrh A1, varianta I. " + TALLY.format(n=58, r="pro 3, proti 90. Návrh byl zamítnut.")
+    steno += "Návrh A1, varianta II. " + TALLY.format(n=59, r=PASSED)
+    bill = BillAmendmentData(period=10, schuze=39, bod=3, ct=285)
+    bill.amendments = parse_steno_amendments(START + steno)[0]
+    (row,) = bill_letters(bill, frozenset())
+    assert (row["fate"], row["amend"].vote_number) == ("accepted", 59)

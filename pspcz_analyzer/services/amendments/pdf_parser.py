@@ -11,30 +11,35 @@ This parser extracts letter designations, submitter names (in nominative case),
 and per-sub-amendment text from extracted PDF text.
 """
 
+import itertools
 import re
 from dataclasses import dataclass, field
 
 from loguru import logger
 
+from pspcz_analyzer.services.amendments.steno_withdrawals import LETTER_BASE
+
 # Top-level letter header: "A. Poslanec Jan Novák" or "B. Poslankyně Jana Nová".
 # "Poslanci" covers the masculine plural; "Poslankyně" is identical in the
 # feminine singular and plural, so it covers both.
 _LETTER_HEADER_RE = re.compile(
-    r"^([A-Z])\.?\s+"
+    rf"^({LETTER_BASE})\.?\s+"
     r"(Poslanec|Poslankyně|Poslanci)\s+"
     r"(.+?)$",
     re.MULTILINE,
 )
 
-# Sub-amendment: "A.1. SD 3327", "A1. SD 3327" or "A.1." (without SD number for older periods)
-_SUB_AMENDMENT_RE = re.compile(
-    r"^[A-Z](?:\.|(?=\d+\.\s*SD\b))(\d+)\.\s*(?:SD\s+(\d+))?\s*",
-    re.MULTILINE,
+# Sub-amendment of the letter L: "A.1. SD 3327", "A1. SD 3327", "Aa.1 (SD 1236)", "A.1."
+# (without SD number for older periods) or "B1." alone on its line
+_SUB_AMENDMENT = (
+    r"^ *{L}(?:\.\ ?|(?=\d+\.?\s*(?:\(?SD\b|$)))(\d+)(?:\.(?!\d)|(?=\s*\(?SD\b)|(?=\s*$))"
+    r"[^\S\n]*(?:\(?SD\s+(\d+)\)?)?\s*"
 )
+_SD_RE = re.compile(r"\(?SD\s*(?:č\.\s*)?(\d+)")
 
-# Alternative header format: "A. Jan Novák" (no title prefix)
+# Header without the title: "A. Jan Novák", "B." / "Aleš Juchelka"
 _LETTER_HEADER_ALT_RE = re.compile(
-    r"^([A-Z])\.?\s+"
+    rf"^({LETTER_BASE})\.?\s+"
     r"([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]+(?:\s+[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]+)+)"
     r"\s*$",
     re.MULTILINE,
@@ -83,6 +88,9 @@ class PdfAmendment:
         submitter_titles: Title prefixes ("Poslanec" / "Poslankyně" / etc.).
         sub_amendments: List of numbered sub-amendments.
         raw_text: Full text block for this letter section.
+        labels: The letter and its numbered parts ("B", "B1", "B4.2").
+        documents: Sněmovní dokument number -> the letter or numbered parts it became
+            ("2068" -> ["B8"]).
     """
 
     letter: str
@@ -90,6 +98,8 @@ class PdfAmendment:
     submitter_titles: list[str] = field(default_factory=list)
     sub_amendments: list[PdfSubAmendment] = field(default_factory=list)
     raw_text: str = ""
+    labels: list[str] = field(default_factory=list)
+    documents: dict[str, list[str]] = field(default_factory=dict)
 
 
 _MULTI_SUBMITTER_SPLIT_RE = re.compile(
@@ -160,7 +170,7 @@ def _parse_sub_amendments(
     Returns:
         List of parsed sub-amendments.
     """
-    matches = list(_SUB_AMENDMENT_RE.finditer(section_text))
+    matches = list(re.finditer(_SUB_AMENDMENT.format(L=letter), section_text, re.MULTILINE))
     if not matches:
         return []
 
@@ -178,6 +188,47 @@ def _parse_sub_amendments(
         subs.append(PdfSubAmendment(label=label, sd_number=sd, text=text))
 
     return subs
+
+
+def _labels_and_documents(letter: str, raw_text: str) -> tuple[list[str], dict[str, list[str]]]:
+    """Numbered parts of a section and the part each sněmovní dokument became.
+
+    The number is on the line of the part's label ("B1. SD 1487", "B.1. - SD 1488"), below it ("D.1" /
+    "(SD 1306)") or above the parts it holds ("SD 2068" / "B8."). A letter without parts
+    has it below its header.
+
+    Args:
+        letter: The letter designation (e.g. "B").
+        raw_text: Text of the letter's section with its header.
+
+    Returns:
+        E.g. (["B", "B7", "B8"], {"2067": ["B7"], "2068": ["B8"]}).
+    """
+    part_re = re.compile(rf" *{letter}\.? ?(\d+(?:\.\d+)?)\.?(?!\S)")
+    tokens: list[tuple[int, str, str]] = []  # (line, "part" or "sd", value)
+    for i, line in enumerate(raw_text.split("\n")):
+        part = part_re.match(line)
+        if part:
+            tokens.append((i, "part", f"{letter}{part.group(1)}"))
+        rest = line[part.end() if part else 0 :]
+        # the header line names it after the submitter: "B. Poslanec Radek Koten – SD 475"
+        if sd := (_SD_RE.search(rest) if i == 0 else _SD_RE.match(rest.strip(" -–"))):
+            tokens.append((i, "sd", sd.group(1)))
+
+    documents: dict[str, list[str]] = {}
+    number_first = bool(tokens) and tokens[0][1] == "sd"
+    for n, (i, kind, value) in enumerate(tokens):
+        if kind != "sd":
+            continue
+        before = tokens[n - 1] if n else None
+        if before and before[1] == "part" and (before[0] == i or not number_first):
+            parts = [before[2]]
+        else:
+            held = itertools.takewhile(lambda t: t[1] == "part", tokens[n + 1 :])
+            parts = [t[2] for t in held] if number_first else []
+        documents.setdefault(value, parts or [letter])
+    labels = [letter, *(value for _, kind, value in tokens if kind == "part")]
+    return list(dict.fromkeys(labels)), documents
 
 
 def _committee_name(header: str) -> str:
@@ -221,7 +272,20 @@ def _letter_headers(text: str) -> list[tuple[int, int, str, list[str], str]]:
         (m.start(), m.end(), m.group(1), [_committee_name(m.group(2))], "Výbor")
         for m in _COMMITTEE_HEADER_RE.finditer(text)
     ]
+    # Without a title anything can look like a header, so only a missing letter in its place
+    # of the alphabet counts
+    starts = {_order(h[2]): h[0] for h in headers}
+    for m in _LETTER_HEADER_ALT_RE.finditer(text) if headers else ():
+        key = _order(m.group(1))
+        if key not in starts and all((k < key) == (at < m.start()) for k, at in starts.items()):
+            starts[key] = m.start()
+            headers.append((m.start(), m.end(), m.group(1), _parse_submitter_names(m.group(2)), ""))
     return sorted(headers)
+
+
+def _order(letter: str) -> tuple[int, str]:
+    """Sort key of letters: A to Z, then Aa, Bb …"""
+    return len(letter), letter
 
 
 def parse_amendment_pdf(text: str) -> list[PdfAmendment]:
@@ -257,6 +321,7 @@ def parse_amendment_pdf(text: str) -> list[PdfAmendment]:
         section_end = headers[i + 1][0] if i + 1 < len(headers) else len(text)
         section_text = text[end:section_end]
         raw_text = text[start:section_end].strip()
+        labels, documents = _labels_and_documents(letter, raw_text)
 
         amendments.append(
             PdfAmendment(
@@ -265,6 +330,8 @@ def parse_amendment_pdf(text: str) -> list[PdfAmendment]:
                 submitter_titles=[title],
                 sub_amendments=_parse_sub_amendments(letter, section_text),
                 raw_text=raw_text,
+                labels=labels,
+                documents=documents,
             )
         )
 
@@ -301,6 +368,7 @@ def _parse_with_alt_headers(
         raw_text = text[m.start() : section_end].strip()
 
         sub_amendments = _parse_sub_amendments(letter, section_text)
+        labels, documents = _labels_and_documents(letter, raw_text)
 
         amendments.append(
             PdfAmendment(
@@ -308,6 +376,8 @@ def _parse_with_alt_headers(
                 submitter_names=names,
                 sub_amendments=sub_amendments,
                 raw_text=raw_text,
+                labels=labels,
+                documents=documents,
             )
         )
 

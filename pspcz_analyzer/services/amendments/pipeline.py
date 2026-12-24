@@ -164,6 +164,13 @@ def _run_pipeline_sync(
     return bills
 
 
+def _has_bill_vote(bill: BillAmendmentData) -> bool:
+    """Whether the sitting voted on the bill or its amendments, not just on procedure."""
+    return bill.final_vote is not None or any(
+        a.vote_number and not a.is_procedure for a in bill.amendments
+    )
+
+
 def _run_parse_stages(
     period: int,
     period_data: PeriodData,
@@ -295,7 +302,8 @@ def _run_parse_stages(
                 schuze=schuze,
                 bod=bod,
                 foreign_votes=frozenset(foreign.get_column("cislo").to_list()),
-                known_letters=frozenset(p.letter.strip() for p in pdf_data.get(ct, [])),
+                known_letters=frozenset(k for p in pdf_data.get(ct, []) for k in p.labels),
+                documents={n: k for p in pdf_data.get(ct, []) for n, k in p.documents.items()},
             )
             if not amendments and not pdf_data.get(ct):
                 no_amendments_count += 1
@@ -345,6 +353,11 @@ def _run_parse_stages(
             # Count the candidate as done regardless of outcome (previously
             # set to `i` before processing – the bar lagged one item behind).
             progress.done_items = i + 1
+
+    # A 3rd reading adjourned before any vote on the bill has only votes on the agenda; the
+    # bill's amendments belong to the sitting that did vote
+    voted_cts = {b.ct for b in bills if _has_bill_vote(b)}
+    bills = [b for b in bills if _has_bill_vote(b) or b.ct not in voted_cts]
 
     failure_detail = ", ".join(f"{r.value}={c}" for r, c in failure_counts.most_common())
     logger.info(

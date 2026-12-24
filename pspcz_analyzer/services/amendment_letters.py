@@ -2,7 +2,8 @@
 
 One row per letter of the consolidated amendment document, with its fate and
 the side that submitted it. Legislative-technical fixes are not letters, a
-re-vote replaces the original result instead of adding a letter, and grouped
+re-vote replaces the original result instead of adding a letter, variants of one
+letter ("A1, varianta I") count as accepted when one of them passed, and grouped
 votes ("E1 a F2") give one letter each. Votes without a letter are counted
 separately as votes we could not assign.
 """
@@ -101,9 +102,14 @@ def bill_letters(bill: BillAmendmentData, coalition: frozenset[str]) -> list[dic
         if amend.is_leg_tech or amend.is_procedure or amend.is_final_vote or not keys:
             continue
         for key in keys:
-            if key in letters and not amend.is_revote:
-                continue
             fate = _fate(amend, bill_voted, all_assigned, bill.is_pending)
+            # "A1, varianta I" and "A1, varianta II" are two votes on A1: one passed is enough
+            if (
+                key in letters
+                and not amend.is_revote
+                and not (fate == "accepted" and letters[key]["fate"] == "rejected")
+            ):
+                continue
             letters[key] = {
                 "letter": key,
                 "amend": amend,
