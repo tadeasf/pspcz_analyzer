@@ -3398,6 +3398,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../reference/pspcz_analyzer/services/amendments/steno_vote_pages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    steno_vote_pages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../reference/pspcz_analyzer/services/amendments/steno_withdrawals/" class="md-nav__link">
         
   
@@ -3965,6 +3993,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../reference/pspcz_analyzer/services/letter_doubts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    letter_doubts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
     
@@ -3979,7 +4035,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1_14_22" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1_14_23" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4001,14 +4057,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_1_14_22" id="__nav_3_1_14_22_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_1_14_23" id="__nav_3_1_14_23_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="4" aria-labelledby="__nav_3_1_14_22_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_1_14_22">
+        <nav class="md-nav" data-md-level="4" aria-labelledby="__nav_3_1_14_23_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_1_14_23">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4606,7 +4662,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1_14_38" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1_14_39" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4628,14 +4684,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_1_14_38" id="__nav_3_1_14_38_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_1_14_39" id="__nav_3_1_14_39_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="4" aria-labelledby="__nav_3_1_14_38_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_1_14_38">
+        <nav class="md-nav" data-md-level="4" aria-labelledby="__nav_3_1_14_39_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_1_14_39">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4777,7 +4833,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1_14_38_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1_14_39_5" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4799,14 +4855,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_1_14_38_5" id="__nav_3_1_14_38_5_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_1_14_39_5" id="__nav_3_1_14_39_5_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="5" aria-labelledby="__nav_3_1_14_38_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_1_14_38_5">
+        <nav class="md-nav" data-md-level="5" aria-labelledby="__nav_3_1_14_39_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_1_14_39_5">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -6604,6 +6660,10 @@
 <li>Steno pages are shared by neighbouring agenda items, so votes that <code>hl_hlasovani</code> assigns to another item (<code>foreign_votes</code>) are dropped. The page after the item's last one is read too, because the final vote is often there.</li>
 <li>Letters are capitals only ("písmenem E, předkladatel" is E, not E and P). Letters in "je nehlasovatelný" sentences, withdrawn letters and letters already voted on are not the subject of the vote.</li>
 <li>The final vote is recognised by its resolution ("vyslovuje souhlas s ... návrhem zákona"); reading out the procedure also ends with "návrh zákona jako celek".</li>
+<li>The index links an item only to where its speakers start, so pages with later votes were missed. The official vote numbers of the item (<code>own_votes</code>) tell which votes must be in the text; <code>steno_vote_pages.py</code> finds the pages of the missing ones.</li>
+<li>Rapporteurs often name just the letter ("F2, Marian Jurečka"). Such a bare letter counts only when the amendment document has it (<code>known_letters</code>). Letters given as a reason ("protože nebyl přijat návrh N") or as unvotable are not the subject.</li>
+<li>Every announced vote ends a block, even when its result is worded in a way the parser does not know; otherwise its letters would go to the next vote. <code>_resolve_vote_ids</code> then takes the result from <code>hl_hlasovani</code>, which also wins over a misread steno result (the difference goes to <code>parse_warnings</code>).</li>
+<li>Votes on the procedure, on an adjournment, on returning the bill to the 2nd reading and on an objection ("o zpochybnění hlasování") are not about a letter (<code>vote_kind</code> from <code>vote_steno_text.py</code> gives the kind closest to the vote). The vote repeated after a passed objection replaces the challenged one.</li>
 <li>Withdrawals (<code>services/amendments/steno_withdrawals.py</code>) are read from the sentences that announce them ("zpětvzetí ... pod písmeny H1 a H2") and only for letters nobody voted on. The vote on withdrawals itself is not a vote on an amendment.</li>
 </ul>
 <p><code>merger.py</code> then adds the numbered parts the steno never names (I1 when I2 was voted on) and gives a vote without a letter to the only open letter of the MP the rapporteur named (<code>match_source = "submitter_name"</code>, shown as uncertain).</p>

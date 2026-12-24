@@ -293,6 +293,10 @@
          <lastmod>2026-12-24</lastmod>
     </url>
     <url>
+         <loc>https://tadeasf.github.io/pspcz_analyzer/reference/pspcz_analyzer/services/letter_doubts/</loc>
+         <lastmod>2026-12-24</lastmod>
+    </url>
+    <url>
          <loc>https://tadeasf.github.io/pspcz_analyzer/reference/pspcz_analyzer/services/llm_issues/</loc>
          <lastmod>2026-12-24</lastmod>
     </url>
@@ -426,6 +430,10 @@
     </url>
     <url>
          <loc>https://tadeasf.github.io/pspcz_analyzer/reference/pspcz_analyzer/services/amendments/steno_scraper/</loc>
+         <lastmod>2026-12-24</lastmod>
+    </url>
+    <url>
+         <loc>https://tadeasf.github.io/pspcz_analyzer/reference/pspcz_analyzer/services/amendments/steno_vote_pages/</loc>
          <lastmod>2026-12-24</lastmod>
     </url>
     <url>
