@@ -16,11 +16,11 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-import httpx
 from bs4 import BeautifulSoup
 from loguru import logger
 
 from pspcz_analyzer.config import PSP_HISTORIE_URL_TEMPLATE
+from pspcz_analyzer.psp_http import psp_client
 from pspcz_analyzer.services.tisk.io.history_stages import (
     TiskHistoryStage,
     _determine_status,
@@ -232,7 +232,7 @@ def scrape_tisk_history(period: int, ct: int) -> TiskHistory | None:
     logger.debug("Scraping tisk history: {}", url)
 
     try:
-        with httpx.Client(timeout=30, follow_redirects=True) as client:
+        with psp_client() as client:
             resp = client.get(url)
             resp.raise_for_status()
     except Exception:

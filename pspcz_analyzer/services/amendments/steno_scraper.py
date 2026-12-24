@@ -34,6 +34,7 @@ from pspcz_analyzer.config import (
     UNL_ENCODING,
 )
 from pspcz_analyzer.fileio import write_text_atomic
+from pspcz_analyzer.psp_http import psp_client
 from pspcz_analyzer.services import steno_page_state as page_state
 from pspcz_analyzer.services.amendments.steno_vote_pages import pages_of_missing_votes, votes_on
 from pspcz_analyzer.services.vote_steno_text import normalize_vote_anchors
@@ -144,7 +145,8 @@ def _fetch_steno_page(url: str) -> str | None:
         Decoded HTML, or None if the page is missing or the request failed.
     """
     try:
-        resp = httpx.get(url, timeout=30.0, follow_redirects=True)
+        with psp_client() as client:
+            resp = client.get(url)
         resp.raise_for_status()
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code == 404:

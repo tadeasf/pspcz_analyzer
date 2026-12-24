@@ -81,6 +81,8 @@ Environment variables are loaded from `.env` via `python-dotenv` (see `.env.exam
 
 All pipeline writes go through **`fileio.py`** — atomic (same-dir temp + `os.replace`) helpers `write_parquet_atomic` / `write_json_atomic` / `stream_to_atomic` plus `assert_zip_intact`, so the frontend file watcher can never read a torn file and a crashed/interrupted download never leaves a partial archive.
 
+Every request to psp.cz goes through **`psp_http.psp_client()`**, which repeats dropped connections and 429/5xx answers (psp.cz fails about 2 % of requests).
+
 Column definitions for all UNL tables live in `models/schemas.py`. Column names are Czech (matching psp.cz docs) for traceability.
 
 ### Dual-Process Architecture

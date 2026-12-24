@@ -4,7 +4,6 @@ import os
 import zipfile
 from pathlib import Path
 
-import httpx
 from loguru import logger
 
 from pspcz_analyzer.config import (
@@ -18,6 +17,7 @@ from pspcz_analyzer.config import (
     VOTING_URL_TEMPLATE,
 )
 from pspcz_analyzer.fileio import assert_zip_intact, stream_to_atomic
+from pspcz_analyzer.psp_http import psp_client
 
 
 def _ensure_dirs(cache_dir: Path) -> tuple[Path, Path]:
@@ -40,7 +40,7 @@ def _download_file(url: str, dest: Path, force: bool = False) -> Path:
         return dest
 
     logger.info("Downloading {} ...", url)
-    with httpx.Client(timeout=120, follow_redirects=True) as client:
+    with psp_client(timeout=120) as client:
         with client.stream("GET", url) as response:
             response.raise_for_status()
             stream_to_atomic(response, dest)

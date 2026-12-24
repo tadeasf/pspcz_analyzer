@@ -60,7 +60,7 @@ class TestDownloadCached:
         def _fail(*_args, **_kwargs):
             raise AssertionError("HTTP must not be called on cache hit")
 
-        monkeypatch.setattr(steno_scraper.httpx, "get", _fail)
+        monkeypatch.setattr(steno_scraper.httpx.Client, "get", _fail)
         assert steno_scraper._download_cached("https://x", cache_file) == "<html>cached</html>"
 
     def test_fresh_negative_marker_skips_http(self, tmp_path, monkeypatch):
@@ -71,14 +71,16 @@ class TestDownloadCached:
         def _fail(*_args, **_kwargs):
             raise AssertionError("HTTP must not be called for fresh negative marker")
 
-        monkeypatch.setattr(steno_scraper.httpx, "get", _fail)
+        monkeypatch.setattr(steno_scraper.httpx.Client, "get", _fail)
         assert steno_scraper._download_cached("https://x", cache_file) is None
 
     def test_expired_marker_retries_and_caches(self, tmp_path, monkeypatch):
         """An expired marker triggers a real download, and success overwrites it."""
         cache_file = tmp_path / "page.html"
         cache_file.write_text(f"{_MARKER}:1.0", encoding="utf-8")
-        monkeypatch.setattr(steno_scraper.httpx, "get", lambda *a, **k: _FakeResponse(b"now here"))
+        monkeypatch.setattr(
+            steno_scraper.httpx.Client, "get", lambda *a, **k: _FakeResponse(b"now here")
+        )
 
         assert steno_scraper._download_cached("https://x", cache_file) == "now here"
         assert cache_file.read_text(encoding="utf-8") == "now here"
@@ -87,7 +89,9 @@ class TestDownloadCached:
         """The permanent legacy marker is treated as expired and retried."""
         cache_file = tmp_path / "page.html"
         cache_file.write_text(_MARKER, encoding="utf-8")
-        monkeypatch.setattr(steno_scraper.httpx, "get", lambda *a, **k: _FakeResponse(b"found"))
+        monkeypatch.setattr(
+            steno_scraper.httpx.Client, "get", lambda *a, **k: _FakeResponse(b"found")
+        )
 
         assert steno_scraper._download_cached("https://x", cache_file) == "found"
 
@@ -98,7 +102,7 @@ class TestDownloadCached:
         def _not_found(*_args, **_kwargs):
             raise _status_error(404)
 
-        monkeypatch.setattr(steno_scraper.httpx, "get", _not_found)
+        monkeypatch.setattr(steno_scraper.httpx.Client, "get", _not_found)
         cache_file = tmp_path / "page.html"
 
         assert steno_scraper._download_cached("https://x", cache_file) is None
@@ -113,7 +117,7 @@ class TestDownloadCached:
         def _timeout(*_args, **_kwargs):
             raise httpx.ConnectTimeout("timed out")
 
-        monkeypatch.setattr(steno_scraper.httpx, "get", _timeout)
+        monkeypatch.setattr(steno_scraper.httpx.Client, "get", _timeout)
         cache_file = tmp_path / "page.html"
 
         assert steno_scraper._download_cached("https://x", cache_file) is None
@@ -125,7 +129,7 @@ class TestDownloadCached:
         def _server_error(*_args, **_kwargs):
             raise _status_error(500)
 
-        monkeypatch.setattr(steno_scraper.httpx, "get", _server_error)
+        monkeypatch.setattr(steno_scraper.httpx.Client, "get", _server_error)
         cache_file = tmp_path / "page.html"
 
         assert steno_scraper._download_cached("https://x", cache_file) is None
