@@ -109,9 +109,9 @@ async def tisk_evolution_api(
     sub_versions = tisk.sub_versions if tisk else []
 
     return templates.TemplateResponse(
+        request,
         "partials/tisk_evolution.html",
         {
-            "request": request,
             "period": period,
             "ct": ct,
             "law_changes": law_changes,

@@ -72,9 +72,9 @@ async def loyalty_api(
         reverse=True,
     )[:15]
     response = templates.TemplateResponse(
+        request,
         "partials/loyalty_table.html",
         {
-            "request": request,
             "period": period,
             "party": party,
             "search": search,
@@ -116,7 +116,6 @@ async def attendance_api(
         label="attendance analysis",
     )
     ctx: dict = {
-        "request": request,
         "period": period,
         "sort": sort,
         "party": party,
@@ -133,7 +132,7 @@ async def attendance_api(
             (r for r in rows if not r["small_sample"] and r["attendance_pct"] is not None),
             key=lambda r: r["attendance_pct"],
         )[:12]
-    response = templates.TemplateResponse("partials/attendance_table.html", ctx)
+    response = templates.TemplateResponse(request, "partials/attendance_table.html", ctx)
     return with_push_url(response, request, "/attendance")
 
 
@@ -168,9 +167,9 @@ async def similarity_pairs_api(
     page = min(page, total_pages)
     start = (page - 1) * PAIRS_PER_PAGE
     return templates.TemplateResponse(
+        request,
         "partials/similarity_pairs.html",
         {
-            "request": request,
             "period": period,
             "table": table,
             "rows": rows[start : start + PAIRS_PER_PAGE],
@@ -197,9 +196,9 @@ async def similarity_api(
         label="similarity map",
     )
     return templates.TemplateResponse(
+        request,
         "partials/similarity_table.html",
         {
-            "request": request,
             "tables": rows,
             "period": period,
             "map": sim_map,
@@ -241,9 +240,9 @@ async def votes_api(
         label="votes search",
     )
     response = templates.TemplateResponse(
+        request,
         "partials/votes_list.html",
         {
-            "request": request,
             "period": period,
             "periods": request.app.state.data.available_periods,
             "search": search,

@@ -44,9 +44,9 @@ async def amendments_api(
         ),
     )
     response = templates.TemplateResponse(
+        request,
         "partials/amendments_list.html",
         {
-            "request": request,
             "period": period,
             "search": search,
             "side": side,
@@ -77,9 +77,9 @@ async def amendment_coalitions_api(
         lambda: compute_amendment_coalitions(pd),
     )
     return templates.TemplateResponse(
+        request,
         "partials/coalition_analysis.html",
         {
-            "request": request,
             "period": period,
             "lang": lang,
             **result,

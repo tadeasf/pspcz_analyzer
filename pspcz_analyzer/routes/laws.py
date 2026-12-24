@@ -53,9 +53,9 @@ async def laws_api(
         ),
     )
     response = templates.TemplateResponse(
+        request,
         "partials/laws_list.html",
         {
-            "request": request,
             "period": period,
             "periods": request.app.state.data.available_periods,
             "search": search,
@@ -85,6 +85,7 @@ async def home_search_api(
     pd = request.app.state.data.get_period(period)
     res = home_search(pd, query) if len(query) >= 3 else None
     return templates.TemplateResponse(
+        request,
         "partials/home_search.html",
-        {"request": request, "period": period, "q": query, "res": res},
+        {"period": period, "q": query, "res": res},
     )

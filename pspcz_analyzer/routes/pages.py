@@ -36,7 +36,6 @@ def _ctx(request: Request, period: int, **kwargs) -> dict:
     """Build common template context with period info."""
     data_svc = request.app.state.data
     return {
-        "request": request,
         "period": period,
         "periods": data_svc.available_periods,
         "lang": getattr(request.state, "lang", "cs"),
@@ -96,6 +95,7 @@ async def index(request: Request, period: int = DEFAULT_PERIOD):
     pd = data_svc.get_period(period)
     lang = getattr(request.state, "lang", "cs")
     return templates.TemplateResponse(
+        request,
         "index.html",
         _ctx(
             request,
@@ -112,6 +112,7 @@ async def loyalty_page(request: Request, period: int = DEFAULT_PERIOD, tab: str 
     validate_period(period)
     clubs = _period_clubs(request, period)
     return templates.TemplateResponse(
+        request,
         "loyalty.html",
         _ctx(
             request,
@@ -128,6 +129,7 @@ async def loyalty_page(request: Request, period: int = DEFAULT_PERIOD, tab: str 
 async def loyalty_all_page(request: Request, period: int = DEFAULT_PERIOD):
     validate_period(period)
     return templates.TemplateResponse(
+        request,
         "loyalty_all.html",
         _ctx(request, period, active_page="loyalty", clubs=_period_clubs(request, period)),
     )
@@ -138,6 +140,7 @@ async def loyalty_all_page(request: Request, period: int = DEFAULT_PERIOD):
 async def attendance_page(request: Request, period: int = DEFAULT_PERIOD):
     validate_period(period)
     return templates.TemplateResponse(
+        request,
         "attendance.html",
         _ctx(request, period, active_page="attendance", clubs=_period_clubs(request, period)),
     )
@@ -160,12 +163,15 @@ async def attendance_mp_page(
     detail = mp_votes_list(pd, id_poslanec, cat, max(1, page))
     if detail is None:
         return templates.TemplateResponse(
+            request,
             "not_found.html",
             _ctx(request, period, active_page="attendance", message=_t("att.mp_not_found")),
             status_code=404,
         )
     return templates.TemplateResponse(
-        "attendance_mp.html", _ctx(request, period, active_page="attendance", detail=detail)
+        request,
+        "attendance_mp.html",
+        _ctx(request, period, active_page="attendance", detail=detail),
     )
 
 
@@ -173,7 +179,9 @@ async def attendance_mp_page(
 @limiter.limit("60/minute")
 async def guide_page(request: Request, period: int = DEFAULT_PERIOD):
     validate_period(period)
-    return templates.TemplateResponse("guide.html", _ctx(request, period, active_page="guide"))
+    return templates.TemplateResponse(
+        request, "guide.html", _ctx(request, period, active_page="guide")
+    )
 
 
 @router.get("/o-datech")
@@ -182,6 +190,7 @@ async def about_data_page(request: Request, period: int = DEFAULT_PERIOD):
     """How the site gets and computes its data (#118 "O datech")."""
     validate_period(period)
     return templates.TemplateResponse(
+        request,
         "about_data.html",
         _ctx(
             request,
@@ -201,7 +210,7 @@ async def report_page(request: Request, period: int = DEFAULT_PERIOD):
     validate_period(period)
     source_page = _safe_referer(request.headers.get("referer"))
     return templates.TemplateResponse(
-        "report.html", _ctx(request, period, active_page="report", source_page=source_page)
+        request, "report.html", _ctx(request, period, active_page="report", source_page=source_page)
     )
 
 
@@ -221,6 +230,7 @@ async def votes_page(request: Request, period: int = DEFAULT_PERIOD):
     pd = data_svc.get_period(period)
     lang = getattr(request.state, "lang", "cs")
     return templates.TemplateResponse(
+        request,
         "votes.html",
         _ctx(request, period, active_page="votes", topics=pd.get_all_topic_labels(lang)),
     )
@@ -236,11 +246,13 @@ async def vote_detail_page(request: Request, vote_id: int, period: int = DEFAULT
     detail = vote_detail(pd, vote_id, lang)
     if detail is None:
         return templates.TemplateResponse(
+            request,
             "not_found.html",
             _ctx(request, period, active_page="votes", message=_t("vote.not_found")),
             status_code=404,
         )
     return templates.TemplateResponse(
+        request,
         "vote_detail.html",
         _ctx(
             request,
@@ -260,6 +272,7 @@ async def laws_page(request: Request, period: int = DEFAULT_PERIOD, search: str 
     pd = data_svc.get_period(period)
     lang = getattr(request.state, "lang", "cs")
     return templates.TemplateResponse(
+        request,
         "laws.html",
         _ctx(
             request,
@@ -282,11 +295,13 @@ async def law_detail_page(request: Request, ct: int, period: int = DEFAULT_PERIO
     detail = get_law_detail(pd, ct, data_svc.cache_dir, lang)
     if detail is None:
         return templates.TemplateResponse(
+            request,
             "not_found.html",
             _ctx(request, period, active_page="laws", message=_t("law.not_found").format(ct=ct)),
             status_code=404,
         )
     return templates.TemplateResponse(
+        request,
         "law_detail.html",
         _ctx(request, period, detail=detail, active_page="laws"),
     )
@@ -303,6 +318,7 @@ async def amendments_page(request: Request, period: int = DEFAULT_PERIOD):
     validate_period(period)
     pd = request.app.state.data.get_period(period)
     return templates.TemplateResponse(
+        request,
         "amendments.html",
         _ctx(request, period, active_page="amendments", clubs=_clubs(pd)),
     )
@@ -320,6 +336,7 @@ async def amendment_detail_page(
     detail = law_amendments(pd, schuze, bod, lang)
     if detail is None:
         return templates.TemplateResponse(
+            request,
             "amendments.html",
             _ctx(
                 request,
@@ -331,6 +348,7 @@ async def amendment_detail_page(
             status_code=404,
         )
     return templates.TemplateResponse(
+        request,
         "amendment_detail.html",
         _ctx(request, period, detail=detail, active_page="amendments"),
     )

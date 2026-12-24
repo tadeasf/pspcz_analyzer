@@ -131,9 +131,9 @@ async def corrections_page(
     if period not in svc.available_periods:
         period = DEFAULT_PERIOD
     return templates.TemplateResponse(
+        request,
         "corrections.html",
         {
-            "request": request,
             "admin_user": get_session_username(request),
             "available_periods": svc.available_periods,
             "period": period,
