@@ -131,3 +131,14 @@ def test_vote_of_another_submitter_leaves_no_doubt_across_sittings() -> None:  #
         {x["letter"]: x["fate"] for x in bill_letters(b, frozenset())} for b in (first, second)
     ]
     assert fates == [{"O5": "unknown"}, {"P5": "not_voted"}]
+
+
+def test_range_with_the_letter_said_once() -> None:  # 9/813/107, 8/1084/394, 8/552/62
+    votes = _parse(
+        "Nyní budeme hlasovat body A10 až 12, 14 až 15. To se týká autonomní mobility.",
+        "Pozměňovací návrhy A1 až 3. Jedná se o upřesnění skladování.",
+    )
+    assert [_letters(v) for v in votes] == [
+        ["A10", "A11", "A12", "A14", "A15"],
+        ["A1", "A2", "A3"],
+    ]

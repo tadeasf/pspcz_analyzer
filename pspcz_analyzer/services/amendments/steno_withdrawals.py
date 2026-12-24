@@ -54,7 +54,7 @@ VOTE_INSTEAD_RE = re.compile(
     r"(?:\b(?:proto|takže|tudíž|čili|a)|,)\s+(?=(?:\w+\s+){0,2}"
     r"(?:budeme|bychom|můžeme|hlasujeme|jdeme|přejdeme|přecházíme|přistupujeme|přistoupíme|"
     r"posouváme|pustíme|přesuneme|přesouváme|pokračujeme|přikročíme|dostáváme|následuje|"
-    r"posuneme|přicházíme|tu\s+máme|jsme\s+u)\b)|,\s+tedy\s+(?=návrh)",
+    r"posuneme|přicházíme|tu\s+máme|jsme\s+u|bych\s+přešel)\b)|,\s+tedy\s+(?=návrh)",
     re.IGNORECASE,
 )
 
