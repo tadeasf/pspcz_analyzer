@@ -295,6 +295,10 @@ def _run_parse_stages(
                 # The tisk pipeline handles raw PDF content separately.
                 continue
 
+            documents: dict[str, list[str]] = {}
+            for pdf in pdf_data.get(ct, []):
+                for number, labels in pdf.documents.items():
+                    documents.setdefault(number, []).extend(labels)
             foreign = schuze_votes.filter(~pl.col("bod").is_in([0, bod]))
             amendments, confidence, warnings = parse_steno_amendments(
                 html,
@@ -303,8 +307,12 @@ def _run_parse_stages(
                 bod=bod,
                 foreign_votes=frozenset(foreign.get_column("cislo").to_list()),
                 known_letters=frozenset(k for p in pdf_data.get(ct, []) for k in p.labels),
-                documents={n: k for p in pdf_data.get(ct, []) for n, k in p.documents.items()},
+                documents=documents,
             )
+            # votes outside any agenda item are on the sitting's programme or on an objection
+            sitting = set(schuze_votes.filter(pl.col("bod") == 0).get_column("cislo").to_list())
+            for a in amendments:
+                a.is_procedure |= a.vote_number in sitting and not a.letter and not a.is_final_vote
             if not amendments and not pdf_data.get(ct):
                 no_amendments_count += 1
                 logger.debug(

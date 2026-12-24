@@ -19,6 +19,8 @@ from pspcz_analyzer.services.amendments.steno_withdrawals import (
     DOTTED_LIST,
     LETTER,
     LETTER_LIST,
+    ROMAN,
+    ROMAN_PART,
     SENTENCE_RE,
     VOTE_INSTEAD_RE,
     is_withdrawal_vote,
@@ -45,7 +47,7 @@ _START_RE = re.compile(
 _LETTER_RE = re.compile(
     r"(?:(?:označen[éý]m?|pod)\s+písmenem|(?:pod|s)\s+označením|"
     r"návr[hz]\w*\s+(?:pod\s+)?písmenem?|"
-    r"hlas(?:ov|uj)\w*\s+(?:(?:až|nyní|tedy|pouze|jen)\s+)*o\s+(?:(?:pozměňovac\w+\s+)?návr[hz]\w*\s+)?)\s*"
+    r"hlas(?:ov|uj)\w*\s+(?:(?:až|nyní|tedy|pouze|jen|bude)\s+)*o\s+(?:(?:pozměňovac\w+\s+)?návr[hz]\w*\s+)?)\s*"
     rf"({LETTER_LIST})",
     re.IGNORECASE,
 )
@@ -66,18 +68,26 @@ _LETTER_FALLBACK_RE = re.compile(
 # it. Only for letters of the amendment document ("dálnice D1" is no letter).
 _BARE_LETTER_RE = re.compile(rf"\b(?=[A-Z](?:[a-z]?\d|-[a-z]\b)){LETTER_LIST}")
 _SHORT_INTRO_RE = re.compile(
-    rf"\b(?:návrh\w*|návrz\w+|písmen\w+|označen\w+|číslem|hlas(?:ov|uj)\w+)\s+({LETTER_LIST})",
+    r"\b(?:návrh\w*(?:\s+je)?|návrz\w+|písmen\w+|označen\w+(?:\s+jako)?|číslem|hlas(?:ov|uj)\w+|"
+    rf"o\s+části|jsme\s+u|dostáváme\s+se\s+k)\s+({LETTER_LIST})",
     re.IGNORECASE,
 )
-# "Je to identický návrh jako paní kolegyně Válková, A1"
-_SAME_AS_RE = re.compile(r"\b(?:identick|totožn|stejn|podobn)\w*", re.IGNORECASE)
+# "Poslanec Jiří Dolejš : E - kolega Feri, sleva na služby"
+_LEADING_LETTER_RE = re.compile(rf"(?:^|\s:\s+)({LETTER_LIST})\s+-\s")
+# "Je to identický návrh jako paní kolegyně Válková, A1": A1 is only the comparison
+_SAME_AS_RE = re.compile(
+    r"\b(?:identick|totožn|stejn|podobn)\w*(?=.*\b(?:jako|se?)\b)", re.IGNORECASE
+)
 # the steno's additions: "Bod padesát tři, (návrh) O1, (dokument) 1223"
 _ADDED_WORD_RE = re.compile(r"\((návrh|dokument|bod)\)", re.IGNORECASE)
 
 # "pod písmenem E3 (správně: F3)": the steno corrects the rapporteur
+_CORRECTED_VOTE_RE = re.compile(r"(?<=lasování číslo )\d+\s+\((?=\d+\))")  # "190 (33)"
 _CORRECTED_RE = re.compile(rf"\b{LETTER}\s*\((?:správně|má být):?\s*({LETTER})\)")
 # "A1 až A18 s výjimkou bodů A2.62 až A2.64, …" is the vote on A, "návrh B kromě B1.5" on B
-_EXCEPT_RE = re.compile(r"(?:(?<=\b[A-Z])1\s+až\s+[A-Z]\d+)?\s+(?:s\s+výjimkou|kromě)\b.*")
+_EXCEPT_RE = re.compile(
+    r"(?:(?<=\b[A-Z])1\s+až\s+[A-Z]\d+)?\s+(?:s\s+výjimkou|kromě|bez\s+(?:\w+\s+)?ustanovení)\b.*"
+)
 # "(Poslankyně Válková: A3 se vynechala.)"
 _REMARK_RE = re.compile(r"\([^():]{3,60}:[^()]*\)")
 # In "Pozměňovací návrh k pozměňovacímu návrhu D" and "A2 ve znění schváleného bodu L" the
@@ -92,16 +102,28 @@ _TOGETHER_RE = re.compile(r"\bspol(?:ečně|u)\s+s\b", re.IGNORECASE)
 _EN_BLOC_RE = re.compile(
     r"\bjedním\s+hlasováním|\ben\s+bloc|\bspolečně\b|\bspolu\s+s\b|\bdohromady\b", re.IGNORECASE
 )
+# Footer of one steno page and header of the next, in the middle of a lead-in
+_PAGE_SEAM_RE = re.compile(
+    r"(?:\*\*\*\s+)?Minulý Nahoru Další\s(?:(?!Minulý Nahoru).)*?Nacházíte se:.{0,400}?Minulý Dolů"
+    r"(?:\s+Další)?(?:\s+\(\d+\.\d+ hodin\))?(?:\s+\(pokračuje [^)]*\))?"
+)
+# "dostáváme se k béčku"
+_SPOKEN_LETTER_RE = re.compile(r"\b(á|bé|cé|dé)čk(?:o|a|u|em)\b", re.IGNORECASE)
+_SPOKEN_LETTERS = {"á": "A", "bé": "B", "cé": "C", "dé": "D"}
+# "FII.1" of a letter numbered "F.II." in the amendment document, not "čl. CII"
+_ROMAN_PART_RE = re.compile(rf"(?<!čl\. )(?<!článku )(?<!článek )\b{ROMAN_PART}\b")
 # "A.2", "(B)2.1" -> "A2", "B2.1"
 _LOOSE_LETTER_RE = re.compile(r"(?<![\w.])(?:([A-Z])\.|\(([A-Z])\))(?=\d{1,2}\b)")
 _DOTTED_RE = re.compile(DOTTED_LIST)
 _SHORT_WORD_RE = re.compile(r"\bpísm\.\s*(?=[A-Z])")
 # "Návrh P8, sněmovní dokument 2068", "B2 pana ministra pod číslem 1507"
 _DOCUMENT_RE = re.compile(
-    r"\b(?:dokument\w*|SD|čísl\w+|č\.)\s+(?:(?:č\.|čísl\w+)\s+)?(\d{3,5})\b(?!\s*/|\.\d)",
+    r"\b(?:(?:dokument\w*|SD|čísl\w+|č\.|tisk\w*|návrh\w*)\s+(?:(?:č\.|čísl\w+)\s+)?|[A-Z](?=\d{4}))"
+    r"(\d{3,5})\b(?!\s*/|\.\d)",
     re.IGNORECASE,
 )
 
+_ASKED_RE = re.compile(rf"\bhlasov\w+\s+o\s+({LETTER_LIST})")
 _LETTER_NAMED_RE = re.compile(rf"\b(?:návr[hz]\w*|písmen\w+|označen\w+|bod\w*)\s+{LETTER_LIST}")
 
 # Committee (výbor) stance – inline: "Stanovisko výboru je doporučující"
@@ -174,7 +196,7 @@ _VOTE_RESULT_RE = re.compile(
 # tedy zamítnout", "Návrh jsme přijali"). It still ends its block, or its letters would go to
 # the next vote; the result then comes from hl_hlasovani (identifier._resolve_vote_ids).
 _VOTE_TALLY_RE = re.compile(
-    r"[Hh]lasování\s+\(?(?:pořadové\s+)?(?:číslo|č\.)\s*(\d+)([^.?!]*?(?:přihlášen|přítomn)[^.?!]*)",
+    r"[Hh]lasování\s+\(?(?:pořadové\s+)?(?:číslo|č\.)\s*(\d+)(\.?[^.?!]*?(?:přihlášen|přítomn|účastnilo|hlasovalo|\bze\s+\d+\s+pro\b)[^.?!]*)",
     re.IGNORECASE,
 )
 
@@ -182,15 +204,16 @@ _VOTE_TALLY_RE = re.compile(
 # REQUIRED: bare "zákon jako celku" appears in debate and in the
 # rapporteur's vote-list reading, which must not flag amendment blocks.
 _FINAL_VOTE_RE = re.compile(
-    r"(?:návrhu?\s+zákona|hlasovat\s+o\s+zákon\w*)\s+jako\s+celku",
+    r"(?:návrhu?\s+zákona|hlas(?:ovat|ujeme|ovali)\s+(?:\w+\s+)?o\s+(?:zákon\w*|návrhu))"
+    r"\s+jako(?:žto)?(?:\s+o)?\s+celku",
     re.IGNORECASE,
 )
 
 # The final vote for sure: its resolution or result. "Návrh zákona jako celek" alone is
 # also the last item of the procedure the rapporteur reads out.
 _FINAL_RESOLUTION_RE = re.compile(
-    r"vyslovuje\s+souhlas\s+(?:s\s+)?(?:\w+\s+)?návrhem\s+(?:[^\s.]+\s+){0,60}?zákona"
-    r"|hlasování\s+o\s+celém\s+návrhu\s+zákona",
+    r"vyslovuje\s+souhlas\s+(?:se?\s+)?(?:\w+\s+)?návrhem\s+(?:[^\s.]+\s+){0,60}?zákona"
+    r"|hlasování\s+o\s+celém\s+návrhu\s+zákona|\bo\s+závěrečném\s+hlasování",
     re.IGNORECASE,
 )
 _FINAL_RESULT_RE = re.compile(
@@ -214,12 +237,14 @@ _WITHDRAWAL_RE = re.compile(
 # Vote on the voting procedure itself ("hlasovat o protinávrhu" on the order of letters),
 # looked for just before the vote announcement
 _PROCEDURE_RE = re.compile(
-    r"protinávrh\w*\s+(?:na\s+)?(?:hlasovací\s+)?procedur|o\s+návrhu\s+procedury|"
+    r"protinávrh\w*\s+(?:na\s+|k\s+)?(?:hlasovací\s+)?procedu[rř]|o\s+návrhu\s+procedury|"
+    r"souhlas\w*\s+s\s+(?:\w+\s+){0,2}procedurou|otevřen\w*\s+rozprav|"
+    r"(?:kdo\s+je\s+pro|\bo\s+návrhu\s+na)\s+zamítnutí|"
     r"hlasovat\s+o\s+(?:tomto\s+)?protinávrhu|o\s+(?:(?!v\s)\w+\s+){0,3}proceduře|"
-    r"(?:hlasovací|schvalovat|hlasovat|tedy|tuto)\s+proceduru|"
+    r"(?:hlasovací|schvalovat|hlasovat|hlasovali|tedy|tuto|navrženou)\s+proceduru|"
     r"procedurální\w*\s+návrh|"
     r"vrá(?:til\w*|tit|cení)\s+(?:\w+\s+){0,3}do\s+druhého\s+čtení|"
-    r"schválení\s+procedury|\brevok\w+|z\s+(?:návrhu\s+)?pořadu\s+(?:\w+\s+)?schůze|"
+    r"schválení\s+procedury|procedur\w*(?:\s+\w+){0,3}\.\s+(?:Dám|Nechám)\s+o\s+n|\brevok\w+|z\s+(?:návrhu\s+)?pořadu\s+(?:\w+\s+)?schůze|"
     r"přerušit\s+(?:\w+\s+){0,3}do\s+\d|přerušení\s+(?:jednání|schůze|bodu|projednávání)|"
     r"ukončení\s+rozpravy|opakování\s+druhého\s+čtení(?!\s+(?:ne)?byl)",
     re.IGNORECASE,
@@ -234,6 +259,13 @@ _OTHER_MOTION_RE = re.compile(
     r"přeruš\w+",
     re.IGNORECASE,
 )
+# Motions on the sitting; nobody asks for stances on them
+_SITTING_MOTION_RE = re.compile(
+    r"\d+\s+minut|řečnick\w+\s+dob|jednací\s+dob|změn\w+\s+zpravodaj|úprav\w+\s+programu|"
+    r"nov\w+\s+bodu?\b|dále\s+nezabýval|odročení|\b(?:v|od|do)\s+\d+(?:[.:]\d+)?\s+hodin|"
+    r"po\s+19\.\s+(?:a\s+21\.\s+)?hodině|\bbod\s+v\s+(?:pondělí|úterý|středu|čtvrtek|pátek)",
+    re.IGNORECASE,
+)
 # Vote on the objection to a vote ("budeme hlasovat o námitce", "kdo je pro vznesenou
 # námitku"); when it passes, the challenged vote is repeated
 _OBJECTION_RE = re.compile(
@@ -243,9 +275,10 @@ _OBJECTION_RE = re.compile(
 # "bod 8 hlasovací procedury", "podle schválené procedury" is no vote on the procedure
 _PROCEDURE_STEP_RE = re.compile(
     r"\b(?:schválen(?:é|á|ou)|schválili|bod\w*(?:\s+(?:č\.\s*|číslo\s+)?\d+\.?)?)\s+"
-    r"(?:\w+\s+)?procedur\w*",
+    r"(?:\w+\s+)?procedur\w*|proti\s+(?:\w+\s+)?proceduře\?\s+Souhlas\w+",
     re.IGNORECASE,
 )
+_PROCEDURE_WORD_RE = re.compile(r"\bprocedur\w*", re.IGNORECASE)
 _AFTER_OBJECTION_RE = re.compile(
     r"\bznovu\b|\bz?opak|ještě\s+jednou|námitka\s+byla\s+přijata", re.IGNORECASE
 )
@@ -255,7 +288,8 @@ _QUESTION_CHARS = 150  # "kdo je pro navrženou proceduru? Zvedne ruku a zmáčk
 # Letter-less committee amendment: "pozměňovací návrh hospodářského výboru",
 # "návrh výboru pro zdravotnictví"
 _COMMITTEE_NAME_RE = re.compile(
-    r"návrh\w*\s+(\w+(?:ého|ního|ích))\s+výbor\w*|návrh\w*\s+výbor\w*\s+pro\s+(\w+)",
+    r"návrh\w*,?\s+(?:obsažen\w+\s+v\s+usnesení\s+|které\s+přijal\s+)?(?:garančního\s+)?"
+    r"(?:([\w-]+(?:ého|ního|ích))\s+výbor|výbor\w*\s+pro\s+(\w+))",
     re.IGNORECASE,
 )
 
@@ -272,16 +306,23 @@ _UNVOTABLE_REVERSED_RE = re.compile(
 # "Je tu návrh C9, o něm se nehlasuje"
 _NOT_VOTED_RE = re.compile(
     # not "budeme hlasovat, je však …, vypořádán v hlasování sedm", "budou vypořádány v následujících"
-    r"nehlasovateln|\bnehlasuj|hlasovat\s+nebude|(?:nebude(?:me)?|nemůžeme|nelze)\s+(?:už\s+)?hlasovat"
-    r"|^(?!.*\bbudeme\s+hlasovat).*(?<!\bbudou\s)vypořádán",
+    r"nehlasovateln|není\s+hlasovateln|\bnehlasuj|hlasovat\s+nebude|(?:nebude(?:me)?|nemůžeme|nelze)\s+(?:už\s+)?hlasovat"
+    r"|^(?!.*\bbudeme\s+hlasovat).*(?<!\bbudou\s)vypořádán[aoy]?\b",
     re.IGNORECASE,
 )
 
 # "Vzhledem k tomu, že nebyl přijat návrh N, můžeme hlasovat návrh C": N is only the reason
 _REASON_RE = re.compile(
-    r"\b(?:(?:protože|jelikož|vzhledem\s+k\s+tomu,?\s+že)\b[^,.]*?"
+    r"\bs\s+ohledem\s+na\s+to,?\s+že\b.*?,\s+(?=(?:budeme|můžeme)\b)"
+    # "Nebyl přijat ani bod B1 ani B2, takže můžeme hlasovat celý tento návrh"
+    r"|^(?:ne)?byl\w*\s+(?:přijat|schválen)\w*\b[^.]*?,\s+(?=(?:takže|tudíž|proto)\b)"
+    # "Je hlasovatelný v celé šíři, neboť B1 ani B2 nebylo přijato."
+    r"|,\s+neboť\b[^,.]*\b(?:přijat|schválen)\w*[,.]"
+    r"|\b(?:(?:protože|jelikož|vzhledem\s+k\s+tomu,?\s+že)\b[^,.]*?"
     r"\b(?:přijat|přijali|schválen|schválili|zamítnut|neprošel|stažen)\w*"
-    r"|(?:díky\s+)?(?:při|ne|s)*(?:přijetí|schválení)m?\b)[^,.]*,",
+    r"|(?:díky\s+)?(?:při|ne|s)*(?:přijetí|schválení)m?\b"
+    # "navrhl, aby v případě, že projde návrh A4, už se o jeho návrhu nehlasovalo"
+    r"|v\s+případě,?\s+že\s+projde\b)[^,.]*,",
     re.IGNORECASE,
 )
 
@@ -290,24 +331,33 @@ _REPEAT_RE = re.compile(r"\bznovu\s+(?:\w+\s+){0,2}hlas\w+\s+o\b", re.IGNORECASE
 
 # "Návrh B4, bude-li schválen, je A4 nehlasovatelný": B4 is the subject, A4 is not
 _CONDITION_RE = re.compile(
-    r"\b(?:bude-li|pokud|v\s+případě|jestliže|když|při\s+(?:přijetí|schválení))\b", re.IGNORECASE
+    r"\b(?:bud(?:e|ou)-li|pokud|pakliže|v\s+případě|jestliže|když|při\s+(?:přijetí|schválení)|jehož\s+přijetím)\b",
+    re.IGNORECASE,
 )
 
 # "Pokud by nebyl přijat, budeme hlasovat o I3" is a later vote
 _LATER_RE = re.compile(
-    r"(?:A\s+)?(?:bude-li|pokud|v\s+případě|jestliže|když)\b.*?(?:přija|přije|schvál|projde)",
+    r"(?:A\s+|(?:\w+\s+){1,3}?že\s+|\w+\s+\w+,\s+že\s+)?"
+    r"(?:bud(?:e|ou)-li|pokud|pakliže|v\s+případě|jestliže|když)\b.*?"
+    r"(?:přija|přije|schvál|projde|odhlas)",
     re.IGNORECASE,
 )
 
 # Two votes on one letter: "varianta I", "zbývající část G7.3", "E2-1", "D-a", another document
 _PART_RE = re.compile(
-    r"\bvariant|\bčást|\bbod(?:y|u|ů|ech)?\s+\d|\b[A-Z]\d*-\w|\bpísmen\w+\s+[a-z]\)|\bdokument\w*\s+\d",
+    r"\b[A-Z]\.[A-Z]\b|\bvariant|\bčást|\bbod(?:y|u|ů|ech)?\s+\d|\b[A-Z]\d*-\w|\bpísmen\w+\s+[a-z]\)|\bdokument\w*\s+\d",
 )
 
 # §95 legislative-technical corrections
 _LEG_TECH_RE = re.compile(
     # not "Legislativně technické nebyly žádné načteny"
     r"(?:§\s*95|legislativně[\s-]+technick(?!\w*\s+(?:\w+\s+){0,3}(?:nebyl|nejsou|nemáme|se\s+nehlas)))",
+    re.IGNORECASE,
+)
+
+# "zahajuji hlasování o těchto legislativně technických úpravách"
+_LEG_TECH_ASKED_RE = re.compile(
+    r"\bhlas(?:ov|uj)\w+\s+(?:(?!smyslu|znění|včetně)\w+\s+){0,4}legislativně[\s-]+technick",
     re.IGNORECASE,
 )
 
@@ -348,14 +398,21 @@ _SUBMITTER_PLURAL_RE = re.compile(
 # Submitter name extraction – Pattern C: "návrh [pana/paní] [kolegy] poslanc* Name"
 # e.g. "návrh pana kolegy poslance Šafránkové"
 _SUBMITTER_NAVRH_RE = re.compile(
-    r"návrh\w*\s+(?:(?:pod|s)\s+označením\s+\w+\s+|\w\s+)?"
-    r"(?:pan\w+\s+)?(?:koleg\w+\s+)?"
-    r"(?:poslanc\w+|poslankyně)\s+"
+    r"návrh\w*\s+(?:je\s+)?(?:(?:pod|s)\s+označením\s+\w+\s+|\w\s+)?"
+    r"(?:pan\w+\s+)?(?:koleg\w+\s+(?:poslanc\w+\s+|poslankyně\s+)?|poslanc\w+\s+|poslankyně\s+)"
     r"((?:(?:Ing|Mgr|JUDr|MUDr|PhDr|RNDr|doc|prof|Bc|MBA|Ph\.D)\.\s+)*"
     r"(?-i:(?:[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]+\s+)?"
     r"[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]+))",
     re.IGNORECASE,
 )
+
+
+# "Druhým mým pozměňujícím návrhem", "pozměňovací návrh můj", "návrhu mé osoby", "můj návrh"
+_OWN_PROPOSAL_RE = re.compile(
+    r"\bm(?:ým|ého|ém|ůj)\s+(?:pozměň\w+\s+)?návrh|\bnávrh\w*\s+(?:je\s+)?(?:můj\b|mé\s+osoby)",
+    re.IGNORECASE,
+)
+_MP_SPEAKER_RE = re.compile(r"\bPoslan(?:ec|kyně)\s+([^:.]{4,50}?)\s*:")
 
 
 @dataclass
@@ -369,6 +426,7 @@ class _ParseBlock:
     vote_number: int | None = None
     result: str = ""
     is_final: bool = False
+    is_sure_final: bool = False
     is_challenge: bool = False
     is_repeat: bool = False
     is_withdrawal: bool = False
@@ -396,6 +454,9 @@ def _clean_html(html: str) -> str:
     text = html_unescape(text)
     text = text.replace("\xa0", " ")
     text = re.sub(r"\s+", " ", text)
+    text = _PAGE_SEAM_RE.sub(" ", text)
+    text = _SPOKEN_LETTER_RE.sub(lambda m: _SPOKEN_LETTERS[m.group(1).lower()], text)
+    text = _CORRECTED_VOTE_RE.sub("", text)
     text = _ADDED_WORD_RE.sub(r"\1", text)
     text = _SHORT_WORD_RE.sub("písmenem ", text)  # its dot is not the end of a sentence
     text = _LOOSE_LETTER_RE.sub(lambda m: m.group(1) or m.group(2), text)
@@ -596,9 +657,23 @@ def _sentence_letters(
         for pattern in (_LETTER_RE, _LETTER_FALLBACK_RE)
         for m in pattern.finditer(sentence)
     ]
-    named += _known_lists(_SHORT_INTRO_RE.findall(sentence), known)
-    bare = _known_lists(_BARE_LETTER_RE.findall(sentence) + _DOTTED_RE.findall(sentence), known)
+    intros = _SHORT_INTRO_RE.findall(sentence) + _LEADING_LETTER_RE.findall(sentence)
+    named += _known_lists(intros, known)
+    # "viz bod I" is a numeral unless the document has such a letter
+    named = [x for x in named if x[0] not in ("I", "V", "X") or not known or x[0] in known]
+    own = _SAME_AS_RE.split(sentence, maxsplit=1)[0]
+    bare = _known_lists(_BARE_LETTER_RE.findall(own) + _DOTTED_RE.findall(own), known)
     return named, bare
+
+
+def _named_letters(section: str) -> frozenset[str]:
+    """Numbered letters the voting section names with an introducing word."""
+    raws = [
+        raw
+        for pattern in (_LETTER_RE, _LETTER_FALLBACK_RE, _SHORT_INTRO_RE)
+        for raw in pattern.findall(section)
+    ]
+    return frozenset(k for raw in raws for k in split_letters(raw) if k[-1].isdigit())
 
 
 def _known_lists(raws: list[str], known: frozenset[str]) -> list[list[str]]:
@@ -630,20 +705,28 @@ def _block_letters(
     Returns:
         Tuple of (primary letter or "", grouped letters).
     """
-    closed = {*withdrawn, *_unvotable_letters(block_text)}
     latest: list[list[str]] = []
-    for sentence in _votable_sentences(block_text):
+    sentences = _votable_sentences(block_text)
+    unvotable = _unvotable_letters(block_text)
+    for sentence in sentences:
+        # "pojďme tedy hlasovat o A3" after a dispute whether A3 can be voted
+        asked = {k for raw in _ASKED_RE.findall(sentence) for k in split_letters(raw)}
+        closed = {*withdrawn, *(k for k in unvotable if k not in asked)}
         named, bare = (
             [left for letters in found if (left := [k for k in letters if k not in closed])]
             for found in _sentence_letters(sentence, known)
         )
         before = latest[0] if latest else []
+        if before and sentence.endswith("?"):
+            continue  # "My jsme u D1, D2? (Zpravodaj: B7 jsme.)"
         if named and _EN_BLOC_RE.search(sentence):
             first = before if _TOGETHER_RE.search(sentence) else []
             named = [list(dict.fromkeys([*first, *(k for x in named for k in x)]))]
         # "… o návrzích A1, A2. A1, jak tu zaznělo, odstraňuje …"
-        aside = _SAME_AS_RE.search(sentence)
-        bare = [x for x in bare if not aside and x[0] not in before]
+        bare = [x for x in bare if x[0] not in before]
+        # "body vyčleněné z balíku bodu A, usnesení A9"
+        if named and bare and re.fullmatch(rf"{named[0][0]}\d+", " ".join(bare[0])):
+            named, bare = bare, named
         latest = named + bare + latest
     letters = next((x for x in latest if x[0] not in voted), latest[0] if latest else [""])
     return letters[0], letters[1:]
@@ -665,7 +748,8 @@ def _document_letters(block_text: str, letter: str, documents: dict[str, list[st
     """
     for sentence in reversed(_votable_sentences(block_text)):
         found = [documents[n] for n in _DOCUMENT_RE.findall(sentence) if n in documents]
-        if found or _LETTER_NAMED_RE.search(sentence):
+        own = letter and re.search(rf"\b{letter}\b", sentence)
+        if found or own or _LETTER_NAMED_RE.search(sentence):
             break
     else:
         return []
@@ -680,6 +764,7 @@ def _parse_block(
     voted: frozenset[str] = frozenset(),
     known: frozenset[str] = frozenset(),
     documents: dict[str, list[str]] | None = None,
+    last_vote: bool = True,
 ) -> _ParseBlock:
     """Parse a single text block into a _ParseBlock.
 
@@ -688,6 +773,8 @@ def _parse_block(
         voted: Letters of the votes before this block.
         known: Letters of the amendment document.
         documents: Sněmovní dokument number -> its letters in the amendment document.
+        last_vote: False when a later vote is the final one, so a mere mention of the bill
+            as a whole ("… a poté budeme hlasovat o zákonu jako celku") does not count.
 
     Returns:
         Parsed block with extracted fields.
@@ -775,16 +862,27 @@ def _parse_block(
     procedure = (
         consent
         or pb.is_objection
-        or (kind == "procedural" and "procedur" in question[-_QUESTION_CHARS:])
-        or bool(_PROCEDURE_RE.search(question))
+        or (
+            (
+                (kind == "procedural" and "procedur" in question[-_QUESTION_CHARS:])
+                or bool(_PROCEDURE_RE.search(question))
+            )
+            and not _starts_letter_votes(question, known)
+        )
     )
-    pb.is_final = bool(
+    pb.is_sure_final = bool(
         _FINAL_RESOLUTION_RE.search(tail)
         # only in the result: at the start of a block it still comments on the previous vote
         or (result_match and _FINAL_RESULT_RE.search(result_match.group(0)))
-        or (not procedure and _asks_final_vote(tail, known))
     )
-    motion = not pb.letter and bool(_OTHER_MOTION_RE.search(question))
+    mentions_bill = not procedure and _asks_final_vote(tail, known)
+    pb.is_final = pb.is_sure_final or (last_vote and mentions_bill)
+    # the last item of the procedure just read out, not yet the bill
+    procedure |= mentions_bill and not last_vote and "tanovisk" not in question
+    motion = not pb.letter and bool(
+        _OTHER_MOTION_RE.search(question)
+        or (_SITTING_MOTION_RE.search(question) and "tanovisk" not in question)
+    )
     pb.is_procedure = (procedure or motion) and not pb.is_final
     if pb.is_objection:
         pb.is_challenge = False
@@ -799,6 +897,9 @@ def _parse_block(
 
     # Legislative-technical; a vote on a letter may just mention such a fix (_demote_leg_tech)
     pb.mentions_leg_tech = bool(_LEG_TECH_RE.search(block_text))
+    asked = list(_LEG_TECH_ASKED_RE.finditer(tail))
+    if asked and not _block_letters(tail[asked[-1].end() :], [], known=known)[0]:
+        pb.letter, pb.grouped_letters = "", []
     pb.is_leg_tech = not pb.letter and pb.mentions_leg_tech
 
     # ── Submitter names ───────────────────────────────────────────────────
@@ -813,7 +914,7 @@ def _parse_block(
             pb.submitter_names = [m.strip() for m in submitter_matches]
         else:
             # Try Pattern B: "předložen* poslancem Name" (rare)
-            submitter_matches = _SUBMITTER_PREDLOZENY_RE.findall(block_text)
+            submitter_matches = _SUBMITTER_PREDLOZENY_RE.findall(block_text) or _own_proposal(tail)
             if submitter_matches:
                 pb.submitter_names = [m.strip() for m in submitter_matches]
             else:
@@ -825,6 +926,29 @@ def _parse_block(
                     pb.submitter_names = [p.strip() for p in parts if p.strip()]
 
     return pb
+
+
+def _own_proposal(lead_in: str) -> list[str]:
+    """The rapporteur, when they put their own amendment to the vote ("pozměňovací návrh můj")."""
+    own = list(_OWN_PROPOSAL_RE.finditer(lead_in))
+    speakers = _MP_SPEAKER_RE.findall(lead_in[: own[-1].start()]) if own else []
+    return speakers[-1:]
+
+
+def _starts_letter_votes(question: str, known: frozenset[str]) -> bool:
+    """Whether the procedure is behind us and the first amendment is up, with its stances.
+
+    "… přečetl hlasovací proceduru. Takže nejprve budeme hlasovat o pozměňovacím návrhu B1 …
+    Stanovisko pana ministra?": nobody asks for stances on a procedure.
+
+    Args:
+        question: End of the lead-in.
+        known: Letters of the amendment document.
+    """
+    ends = [m.end() for p in (_PROCEDURE_RE, _PROCEDURE_WORD_RE) for m in p.finditer(question)]
+    after = question[max(ends, default=0) :]
+    lead_in, stance, _ = after.rpartition("tanovisk")
+    return bool(stance) and bool(_block_letters(lead_in, [], known=known)[0])
 
 
 def _asks_final_vote(lead_in: str, known: frozenset[str]) -> bool:
@@ -918,8 +1042,26 @@ def _demote_leg_tech(blocks: list[_ParseBlock], unvotable: set[str]) -> None:
     own_vote = {b.letter for b in blocks if b.letter and not b.mentions_leg_tech}
     for i, b in enumerate(blocks):
         later = {x.letter for x in blocks[i + 1 :] if not (x.is_challenge or x.is_repeat)}
-        if b.letter and b.mentions_leg_tech and b.letter in own_vote | unvotable | later:
+        if b.is_challenge or b.is_repeat or not b.mentions_leg_tech:
+            continue
+        if b.letter and b.letter in own_vote | unvotable | later:
             b.letter, b.grouped_letters, b.is_leg_tech = "", [], True
+
+
+def _recheck_early_finals(
+    blocks: list[_ParseBlock], known: frozenset[str], documents: dict[str, list[str]] | None
+) -> None:
+    """Parse again the votes taken for the final one although a later vote is final too.
+
+    Args:
+        blocks: Parsed blocks, mutated in place.
+        known: Letters of the amendment document.
+        documents: Sněmovní dokument number -> its letters in the amendment document.
+    """
+    finals = [i for i, b in enumerate(blocks) if b.is_final]
+    for i in finals[:-1]:
+        voted = frozenset(k for b in blocks[:i] for k in [b.letter, *b.grouped_letters] if k)
+        blocks[i] = _parse_block(blocks[i].text, voted, known, documents, last_vote=False)
 
 
 def _link_repeated_votes(blocks: list[_ParseBlock]) -> None:
@@ -928,9 +1070,10 @@ def _link_repeated_votes(blocks: list[_ParseBlock]) -> None:
     Args:
         blocks: Parsed blocks, mutated in place.
     """
-    for objection, b in pairwise(blocks):
+    for challenged, (objection, b) in zip([None, *blocks], pairwise(blocks), strict=False):
         if objection.is_objection and _AFTER_OBJECTION_RE.search(b.text) and not b.is_procedure:
             b.is_challenge = True
+            b.is_final |= bool(challenged and challenged.is_final and not b.letter)
             if not b.is_final:
                 b.letter = b.letter or objection.challenged_letter
 
@@ -1027,6 +1170,13 @@ def parse_steno_amendments(
         confidence -= 0.05
     section = _extract_section(text)
 
+    # A bill without the document: letters named with an introducing word somewhere
+    known_letters = known_letters or _named_letters(section)
+
+    section = _ROMAN_PART_RE.sub(
+        lambda m: k if (k := f"{m[1]}{ROMAN[m[3]]}") in known_letters else m[0], section
+    )
+
     # Split into blocks – no vote-numbered blocks means genuinely no votes here.
     raw_blocks = _split_into_blocks(section)
     if not raw_blocks:
@@ -1049,6 +1199,7 @@ def parse_steno_amendments(
             continue
         parsed_blocks.append(block)
         voted.update(k for k in [block.letter, *block.grouped_letters] if k)
+    _recheck_early_finals(parsed_blocks, known_letters, documents)
 
     _link_repeated_votes(parsed_blocks)
 
@@ -1072,6 +1223,10 @@ def parse_steno_amendments(
     # Text after the final vote is already the next agenda item
     finals = [i for i, b in enumerate(parsed_blocks) if b.is_final]
     own = parsed_blocks[: finals[-1] + 1] if finals else parsed_blocks
+    for b in parsed_blocks[len(own) :]:
+        if parsed_blocks[len(own) - 1].is_sure_final:
+            b.letter, b.grouped_letters = "", []
+        b.is_procedure |= not b.letter  # a resolution to go with the bill
     unvotable = _unvotable_letters(" ".join(b.text for b in own))
     _demote_leg_tech(parsed_blocks, set(unvotable))
     amendments = _blocks_to_amendments(parsed_blocks)

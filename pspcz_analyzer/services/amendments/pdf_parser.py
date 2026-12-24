@@ -17,13 +17,18 @@ from dataclasses import dataclass, field
 
 from loguru import logger
 
-from pspcz_analyzer.services.amendments.steno_withdrawals import LETTER_BASE
+from pspcz_analyzer.services.amendments.steno_withdrawals import (
+    ALPHABET,
+    LETTER_BASE,
+    ROMAN,
+    ROMAN_PART,
+)
 
 # Top-level letter header: "A. Poslanec Jan Novák" or "B. Poslankyně Jana Nová".
 # "Poslanci" covers the masculine plural; "Poslankyně" is identical in the
 # feminine singular and plural, so it covers both.
 _LETTER_HEADER_RE = re.compile(
-    rf"^({LETTER_BASE})\.?\s+"
+    rf"^ *({LETTER_BASE})\.?\s+\|?"
     r"(Poslanec|Poslankyně|Poslanci)\s+"
     r"(.+?)$",
     re.MULTILINE,
@@ -35,6 +40,7 @@ _SUB_AMENDMENT = (
     r"^ *{L}(?:\.\ ?|(?=\d+\.?\s*(?:\(?SD\b|$)))(\d+)(?:\.(?!\d)|(?=\s*\(?SD\b)|(?=\s*$))"
     r"[^\S\n]*(?:\(?SD\s+(\d+)\)?)?\s*"
 )
+_ROMAN_LABEL_RE = re.compile(rf"^(?= *[A-Z]\.) *{ROMAN_PART}(?=\.?(?:\d+\.?)?\s)", re.MULTILINE)
 _SD_RE = re.compile(r"\(?SD\s*(?:č\.\s*)?(\d+)")
 
 # Header without the title: "A. Jan Novák", "B." / "Aleš Juchelka"
@@ -280,7 +286,14 @@ def _letter_headers(text: str) -> list[tuple[int, int, str, list[str], str]]:
         if key not in starts and all((k < key) == (at < m.start()) for k, at in starts.items()):
             starts[key] = m.start()
             headers.append((m.start(), m.end(), m.group(1), _parse_submitter_names(m.group(2)), ""))
-    return sorted(headers)
+    headers.sort()
+    if len({h[2] for h in headers}) < len(headers):
+        # the numbering restarted in the PDF ("… E, J, K, L, J, K, L"), the House counts on
+        headers = [
+            (start, end, letter, names, title)
+            for (start, end, _, names, title), letter in zip(headers, ALPHABET, strict=False)
+        ]
+    return headers
 
 
 def _order(letter: str) -> tuple[int, str]:
@@ -304,6 +317,8 @@ def parse_amendment_pdf(text: str) -> list[PdfAmendment]:
     if not text or not text.strip():
         return []
 
+    # "F.II." -> "F.2.", as the steno parser reads it
+    text = _ROMAN_LABEL_RE.sub(lambda m: f"{m[1]}{m[2]}{ROMAN[m[3]]}", text)
     headers = _letter_headers(text)
 
     # Fallback to alternative format without title prefix

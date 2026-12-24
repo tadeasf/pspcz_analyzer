@@ -9,11 +9,16 @@ import re
 import string
 
 # After Z comes Aa, Bb …
-LETTER_BASE = "|".join([*(f"{c}{c.lower()}" for c in string.ascii_uppercase), "[A-Z]"])
+_DOUBLED = [f"{c}{c.lower()}" for c in string.ascii_uppercase]
+ALPHABET = [*string.ascii_uppercase, *_DOUBLED]
+LETTER_BASE = "|".join([*_DOUBLED, "[A-Z]"])
 # "B1", "Cc", "Gg1"
 LETTER = rf"(?:{LETTER_BASE})\d{{0,3}}"
-# "B1 až B6", "H1 a H2", "F1, F2, F3 a F4"; "I2.9" is a point of a letter, not a letter
-LETTER_LIST = rf"(?-i:{LETTER}(?:(?:,\s*|\s+a\s+|\s+až\s+){LETTER})*\b(?!\.\d))"
+# Parts numbered "F.II." in some documents; not after I, V or X, which start a numeral
+ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10}
+ROMAN_PART = rf"([A-HJ-UWYZ])(\.?)({'|'.join(ROMAN)})"
+# "B1 až B6", "H1 a H2", "F1, F2, F3 a F4", "C6 nebo K" (one text twice); "I2.9" is a point of a letter, not a letter
+LETTER_LIST = rf"(?-i:{LETTER}(?:(?:,\s*|\s+a\s+|\s+nebo\s+|\s+až\s+){LETTER})*\b(?!\.\d))"
 # "B7.2 až B7.4", "E2.2, E2.3 a E2.4": parts voted one by one
 DOTTED_LIST = r"[A-Z]\d+\.\d+(?:(?:,\s*|\s+a\s+|\s+až\s+)[A-Z]\d+\.\d+)*\b(?!\.\d)"
 
@@ -26,7 +31,7 @@ _WITHDRAWAL_WORD_RE = re.compile(
 # before the announcement (not "zúžen tím zpětvzetím, o kterém jsme již hlasovali")
 _WITHDRAWAL_VOTE_RE = re.compile(
     r"\bo\s+(?:\w+\s+){0,3}(?:zpětvzet|stažení)|\bpro\s+stažení|"
-    r"\bse\s+(?:stažením|zpětvzetím)|\bnávrh\w*,?\s+(?:tedy\s+)?(?:ke|na)\s+stažení",
+    r"\bse\s+(?:stažením|zpětvzetím)|,\s+stažení\s+pozměňovac|\bnávrh\w*,?\s+(?:tedy\s+)?(?:ke|na)\s+stažení",
     re.IGNORECASE,
 )
 _FIRST_PERSON_RE = re.compile(r"\b(?:stahuj[ie]|beru\s+zpět)\b.*pozměňovac", re.IGNORECASE)
@@ -40,24 +45,32 @@ _VOTED_NEXT_RE = re.compile(
 )
 
 # "Návrh B se tímto stává nehlasovatelný, a proto budeme hlasovat již o návrhu C", "C byl
-# stažen, tudíž přecházíme k D", "Jelikož návrh H byl stažen, posouváme se k návrhu D"
+# stažen, tudíž přecházíme k D", "Jelikož návrh H byl stažen, posouváme se k návrhu D",
+# "Návrh G stáhl pan kolega Kučera, tudíž následuje návrh L", "je staženo, tedy návrh G6"
 VOTE_INSTEAD_RE = re.compile(
     r"(?:\b(?:proto|takže|tudíž|čili|a)|,)\s+(?=(?:\w+\s+){0,2}"
     r"(?:budeme|bychom|můžeme|hlasujeme|jdeme|přejdeme|přecházíme|přistupujeme|přistoupíme|"
-    r"posouváme|pokračujeme|dostáváme)\b)",
+    r"posouváme|pustíme|přesuneme|přesouváme|pokračujeme|dostáváme|následuje)\b)|,\s+tedy\s+(?=návrh)",
     re.IGNORECASE,
+)
+
+# "to je návrh E, protože D byl stažen": only D was
+_WITHDRAWN_REASON_RE = re.compile(
+    r"(?<=, )(?:protože|jelikož|neboť)\b[^.]*?\b(?:stažen|stáhl)\w*", re.IGNORECASE
 )
 
 # A lone capital counts only after an introducing word
 _NAMED_RE = re.compile(rf"(?:písmen\w+|označen\w+|návrh\w*)\s+({LETTER_LIST})", re.IGNORECASE)
 _NUMBERED_RE = re.compile(r"\b[A-Z]\d{1,2}(?:\s+až\s+[A-Z]\d{1,2})?\b(?!\.\d)")
-SENTENCE_RE = re.compile(r"(?<=[.?!])\s+(?=[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ(])")
+SENTENCE_RE = re.compile(
+    r"(?<=[.?!])(?<!\bčl\.)(?<!\bodst\.)(?<!\bč\.)\s+(?=[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ(])"
+)
 
 
 def split_letters(raw: str) -> list[str]:
     """Letters of a list with ranges expanded: "A, B1 až B3" -> A, B1, B2, B3."""
     out: list[str] = []
-    for part in re.split(r"\s+a\s+|,\s*", raw.strip()):
+    for part in re.split(r"\s+(?:a|nebo)\s+|,\s*", raw.strip()):
         bounds = re.fullmatch(r"([A-Z][a-z]?(?:\d+\.)?)(\d+)\s+až\s+\1(\d+)", part.strip())
         if bounds:
             letter, first, last = bounds.groups()
@@ -88,6 +101,8 @@ def withdrawn_letters(text: str) -> list[str]:
         first, *instead = VOTE_INSTEAD_RE.split(sentence, maxsplit=1)
         if instead and _WITHDRAWAL_WORD_RE.search(first):
             sentence = first
+        if reason := _WITHDRAWN_REASON_RE.search(sentence):
+            sentence = reason.group(0)
         sentence = _VOTED_NEXT_RE.sub(" ", sentence)
         raws = [*_NAMED_RE.findall(sentence), *_NUMBERED_RE.findall(sentence)]
         letters = [k for raw in raws for k in split_letters(raw)]

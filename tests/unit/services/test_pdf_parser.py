@@ -118,3 +118,20 @@ def test_documents_and_bare_headers():
         "1306": ["C1"],
         "475": ["D"],
     }
+
+
+def test_odd_headers_and_roman_parts():
+    text = (
+        " A \nPoslanec Jiří Havránek \n(SD 3149)k usnesení \n"  # period 9, tisk 488
+        "B \n|Poslanec Julius Špičák \n(SD 3117) k usnesení \n"
+        "C. Poslanec Marek Benda \nC.I. \nSD 1629 \ntext \nC.II. \nSD 2071 \n"  # period 8, tisk 72
+    )
+    parsed = parse_amendment_pdf(text)
+    assert [p.letter for p in parsed] == ["A", "B", "C"]
+    assert parsed[2].labels == ["C", "C1", "C2"]
+    assert parsed[2].documents == {"1629": ["C1"], "2071": ["C2"]}
+
+
+def test_restarted_numbering_counts_on():  # period 9, tisk 696
+    text = "".join(f"{k}. Poslanec Jan Novák \ntext \n" for k in "ABJKJK")
+    assert [p.letter for p in parse_amendment_pdf(text)] == list("ABCDEF")

@@ -20,6 +20,7 @@ from pspcz_analyzer.services.tisk.io import (
     scrape_all_subtisk_documents,
 )
 from pspcz_analyzer.services.tisk.io.history_scraper import TiskHistory
+from pspcz_analyzer.utils.text import strip_diacritics
 
 
 def _download_amendment_pdf(
@@ -291,7 +292,7 @@ def _assign_submitter_letters(merged: list[AmendmentVote]) -> None:
             a
             for a in merged
             if not (a.vote_number or a.is_withdrawn or a.is_unvotable)
-            and stem in a.amendment_text[:_SUBMITTER_HEADER_CHARS]
+            and stem in strip_diacritics(a.amendment_text[:_SUBMITTER_HEADER_CHARS])
         ]
         same = [v for v in votes if _surname_stem(v.submitter_names[0]) == stem]
         if len(opened) != 1 or len(same) != 1:
@@ -306,8 +307,11 @@ def _assign_submitter_letters(merged: list[AmendmentVote]) -> None:
 
 
 def _surname_stem(name: str) -> str:
-    """Start of the surname that survives declension: "Kateřiny Stojanové" -> "Stojan"."""
-    surname = name.split()[-1]
+    """Start of the surname that survives declension: "Kateřiny Stojanové" -> "Stojan".
+
+    Without diacritics: "Staňka" is "Staněk".
+    """
+    surname = strip_diacritics(name.split()[-1])
     return surname[: max(4, len(surname) - 3)]
 
 
