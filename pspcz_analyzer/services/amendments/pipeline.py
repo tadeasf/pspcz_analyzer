@@ -12,6 +12,7 @@ Follows the same async pattern as TiskPipelineService.
 """
 
 import asyncio
+import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -20,7 +21,7 @@ from pathlib import Path
 import polars as pl
 from loguru import logger
 
-from pspcz_analyzer.models.amendment_models import BillAmendmentData
+from pspcz_analyzer.models.amendment_models import AmendmentVote, BillAmendmentData
 from pspcz_analyzer.models.pipeline_progress import AmendmentMode
 from pspcz_analyzer.models.tisk_models import PeriodData
 from pspcz_analyzer.services import llm_issues
@@ -33,7 +34,9 @@ from pspcz_analyzer.services.amendments.identifier import (
 from pspcz_analyzer.services.amendments.merger import (
     _merge_pdf_and_steno,
     _pdf_download_and_parse,
+    join_readings,
 )
+from pspcz_analyzer.services.amendments.pdf_parser import number_by_order
 from pspcz_analyzer.services.amendments.pending import build_pending_bills, pending_cts
 from pspcz_analyzer.services.amendments.progress import (
     AmendmentProgress,
@@ -49,6 +52,7 @@ from pspcz_analyzer.services.amendments.steno_changes import (
 from pspcz_analyzer.services.amendments.steno_parser import (
     cross_validate_amendments,
     parse_steno_amendments,
+    void_votes,
 )
 from pspcz_analyzer.services.amendments.steno_scraper import StenoFailure, find_steno_for_bod
 from pspcz_analyzer.services.amendments.submitter_resolver import resolve_submitter_ids
@@ -297,6 +301,8 @@ def _run_parse_stages(
 
             documents: dict[str, list[str]] = {}
             for pdf in pdf_data.get(ct, []):
+                if re.search(rf"\b{pdf.letter}\d", html):
+                    number_by_order(pdf)
                 for number, labels in pdf.documents.items():
                     documents.setdefault(number, []).extend(labels)
             foreign = schuze_votes.filter(~pl.col("bod").is_in([0, bod]))
@@ -331,6 +337,18 @@ def _run_parse_stages(
                     amendments, schuze_bod_votes, schuze, bod
                 )
                 warnings.extend(xval_warnings)
+
+            # A vote of the item whose steno page is missing: nobody knows what it was about
+            known_votes = {a.vote_number for a in amendments}
+            if known_votes:
+                known_votes |= void_votes(html)
+            void = period_data.void_votes.get_column("id_hlasovani")
+            valid = schuze_bod_votes.filter(~pl.col("id_hlasovani").is_in(void))
+            amendments += [
+                AmendmentVote(letter="", vote_number=n)
+                for n in valid.get_column("cislo").sort().to_list()
+                if known_votes and n not in known_votes
+            ]
 
             # Separate final vote from amendments
             regular = [a for a in amendments if not a.is_final_vote]
@@ -400,6 +418,7 @@ def _run_parse_stages(
     progress.stage = AmendmentStage.MERGE
     logger.info("[amendment pipeline] Merging PDF and steno amendment data...")
     _merge_pdf_and_steno(bills, pdf_data)
+    join_readings(bills)
 
     # Stage 5: Resolve vote IDs
     progress.stage = AmendmentStage.RESOLVE_IDS

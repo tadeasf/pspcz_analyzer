@@ -191,11 +191,16 @@ def _identify_third_reading_bods(
         if kind is not None:
             matches.append((kind, schuze, bod, tisk.ct, tisk.nazev))
 
-    day_cts = {ct for kind, _, _, ct, _ in matches if kind == "day"}
+    # The history names the sitting the reading began in and the day it ended on. When they
+    # are two sittings (8/138: 20th and 24th), both hold votes on the amendments.
+    day_sittings: dict[int, set[int]] = {}
+    for kind, schuze, _, ct, _ in matches:
+        if kind == "day":
+            day_sittings.setdefault(ct, set()).add(schuze)
     candidates = [
         (schuze, bod, ct, nazev)
         for kind, schuze, bod, ct, nazev in matches
-        if kind != "sitting" or ct not in day_cts
+        if kind != "sitting" or schuze not in day_sittings.get(ct, set())
     ]
 
     logger.info(

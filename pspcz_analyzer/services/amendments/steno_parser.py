@@ -64,9 +64,9 @@ _LETTER_FALLBACK_RE = re.compile(
 )
 
 # "F2, Marian Jurečka", "Přejdeme k D1", "budeme hlasovat A5 pod číslem 1485": a numbered
-# letter without any introducing word, or a lone one after a word that can only introduce
+# letter without any introducing word (not "část je řešena i v I2"), or a lone one after a word that can only introduce
 # it. Only for letters of the amendment document ("dálnice D1" is no letter).
-_BARE_LETTER_RE = re.compile(rf"\b(?=[A-Z](?:[a-z]?\d|-[a-z]\b)){LETTER_LIST}")
+_BARE_LETTER_RE = re.compile(rf"(?<!\bv )\b(?=[A-Z](?:[a-z]?\d|-[a-z]\b)){LETTER_LIST}")
 _SHORT_INTRO_RE = re.compile(
     r"\b(?:návrh\w*(?:\s+je)?|návrz\w+|písmen\w+|označen\w+(?:\s+jako)?|číslem|hlas(?:ov|uj)\w+|"
     rf"o\s+části|jsme\s+u|dostáváme\s+se\s+k)\s+({LETTER_LIST})",
@@ -78,6 +78,25 @@ _LEADING_LETTER_RE = re.compile(rf"(?:^|\s:\s+)({LETTER_LIST})\s+-\s")
 _SAME_AS_RE = re.compile(
     r"\b(?:identick|totožn|stejn|podobn)\w*(?=.*\b(?:jako|se?)\b)", re.IGNORECASE
 )
+# "byl podán velice podobný návrh C3", "zrušení pozměňujícího návrhu A1", "ani ten návrh A4",
+# "B2, který byl alternativní k A55, B3, …": not what is voted on
+_OTHER_LETTER_RE = re.compile(
+    rf"\b(?:podobn\w+|zrušení|ani(?:\s+ten)?)\s+(?:pozměň\w+\s+)?návrhu?\s+{LETTER_LIST}|"
+    rf"(?:,\s+kter\w+\s+\w+|\s+-)\s+alternativní\s+k\s+{LETTER}\b",
+    re.IGNORECASE,
+)
+# "A1 hospodářského výboru a A4 až A10"
+_COMMITTEE_IN_LIST_RE = re.compile(rf"(\b{LETTER})\s+\w+ého\s+výboru(?=\s+a\s+{LETTER}\b)")
+# "… který jsme diskutovali hodně v rozpravě, C, je to změna § 403"
+_INSERTED_LETTER_RE = re.compile(
+    rf"\bnávrh\b.*,\s+({LETTER_LIST}),\s+(?:je\s+to|což\s+je|to\s+je)\b"
+)
+# "Návrhem F1 se ruší …" after "budeme hlasovat o návrzích F1, F3 a F4"
+_DESCRIBED_RE = re.compile(
+    rf"(?:A\s+)?(?:pozměňovací\s+)?(?:návrh(?:em)?\s+)?(?-i:({LETTER}))\b", re.IGNORECASE
+)
+# "Ten K1 je zcela totožný s tím E1, který budeme nyní hlasovat"
+_TO_BE_VOTED_RE = re.compile(rf"\b({LETTER_LIST}),\s+kter\w+\s+budeme\s+nyní\s+hlasovat")
 # the steno's additions: "Bod padesát tři, (návrh) O1, (dokument) 1223"
 _ADDED_WORD_RE = re.compile(r"\((návrh|dokument|bod)\)", re.IGNORECASE)
 
@@ -114,6 +133,7 @@ _SPOKEN_LETTERS = {"á": "A", "bé": "B", "cé": "C", "dé": "D"}
 _ROMAN_PART_RE = re.compile(rf"(?<!čl\. )(?<!článku )(?<!článek )\b{ROMAN_PART}\b")
 # "A.2", "(B)2.1" -> "A2", "B2.1"
 _LOOSE_LETTER_RE = re.compile(r"(?<![\w.])(?:([A-Z])\.|\(([A-Z])\))(?=\d{1,2}\b)")
+_SPLIT_LETTER_RE = re.compile(r"(?<=\baž )([A-Z]) (?=\d{1,3}\b)")  # "B10 až B 18"
 _DOTTED_RE = re.compile(DOTTED_LIST)
 _SHORT_WORD_RE = re.compile(r"\bpísm\.\s*(?=[A-Z])")
 # "Návrh P8, sněmovní dokument 2068", "B2 pana ministra pod číslem 1507"
@@ -164,6 +184,12 @@ _PAREN_STANCE_RE = re.compile(
 # announced votes (multi-day detection) independently of whether a result matched.
 _VOTE_NUMBER_RE = re.compile(r"[Hh]lasování\s+\(?(?:číslo|č\.)\s*(\d+)")
 
+_VOID_VOTE_RE = re.compile(
+    r"zmatečn\w+\s+hlasování\s+(?:pořadové\s+)?číslo\s+(\d+)"
+    r"|hlasování\s+(?:pořadové\s+)?číslo\s+(\d+)\s+(?:je|bylo|za)\s+zmatečn",
+    re.IGNORECASE,
+)
+
 # Vote result with vote number – allows "Hlasování (číslo N)" paren format.
 # The result alternation is broad: beyond bare "Přijato/Zamítnuto" it covers the
 # "(ne)byl přijat/zamítnut" and "Konstatuji, že …" phrasings chairs use, so votes
@@ -196,7 +222,7 @@ _VOTE_RESULT_RE = re.compile(
 # tedy zamítnout", "Návrh jsme přijali"). It still ends its block, or its letters would go to
 # the next vote; the result then comes from hl_hlasovani (identifier._resolve_vote_ids).
 _VOTE_TALLY_RE = re.compile(
-    r"[Hh]lasování\s+\(?(?:pořadové\s+)?(?:číslo|č\.)\s*(\d+)(\.?[^.?!]*?(?:přihlášen|přítomn|účastnilo|hlasovalo|\bze\s+\d+\s+pro\b)[^.?!]*)",
+    r"[Hh]lasování\s+\(?(?:pořadové\s+)?(?:číslo|č\.)\s*(\d+)(\.?[^.?!]*?(?:přihlášen|přítomn|účastnilo|vyjádřilo|hlasovalo|\bze\s+\d+\s+pro\b)[^.?!]*)",
     re.IGNORECASE,
 )
 
@@ -314,12 +340,16 @@ _NOT_VOTED_RE = re.compile(
 # "Vzhledem k tomu, že nebyl přijat návrh N, můžeme hlasovat návrh C": N is only the reason
 _REASON_RE = re.compile(
     r"\bs\s+ohledem\s+na\s+to,?\s+že\b.*?,\s+(?=(?:budeme|můžeme)\b)"
+    # "Protože nebyl přijat návrh G8 - 5727, a ani G4 - 5688, budeme hlasovat …"
+    r"|\b(?:protože|jelikož|vzhledem\s+k\s+tomu,?\s+že)\s+(?:jsme\s+)?(?:ne)?(?:byl\w*\s+)?"
+    r"(?:přijat|přijali|schválen|schválili|zamítnut)\w*\b[^.]*?,\s+(?=(?:tak(?:že)?\s+|proto\s+)?"
+    r"(?:nyní\s+)?(?:budeme|můžeme|hlasujeme)\b)"
     # "Nebyl přijat ani bod B1 ani B2, takže můžeme hlasovat celý tento návrh"
     r"|^(?:ne)?byl\w*\s+(?:přijat|schválen)\w*\b[^.]*?,\s+(?=(?:takže|tudíž|proto)\b)"
     # "Je hlasovatelný v celé šíři, neboť B1 ani B2 nebylo přijato."
     r"|,\s+neboť\b[^,.]*\b(?:přijat|schválen)\w*[,.]"
     r"|\b(?:(?:protože|jelikož|vzhledem\s+k\s+tomu,?\s+že)\b[^,.]*?"
-    r"\b(?:přijat|přijali|schválen|schválili|zamítnut|neprošel|stažen)\w*"
+    r"\b(?:(?:ne)?(?:přijat|přijali|schválen|schválili)|zamítnut|neprošel|stažen)\w*"
     r"|(?:díky\s+)?(?:při|ne|s)*(?:přijetí|schválení)m?\b"
     # "navrhl, aby v případě, že projde návrh A4, už se o jeho návrhu nehlasovalo"
     r"|v\s+případě,?\s+že\s+projde\b)[^,.]*,",
@@ -331,14 +361,14 @@ _REPEAT_RE = re.compile(r"\bznovu\s+(?:\w+\s+){0,2}hlas\w+\s+o\b", re.IGNORECASE
 
 # "Návrh B4, bude-li schválen, je A4 nehlasovatelný": B4 is the subject, A4 is not
 _CONDITION_RE = re.compile(
-    r"\b(?:bud(?:e|ou)-li|pokud|pakliže|v\s+případě|jestliže|když|při\s+(?:přijetí|schválení)|jehož\s+přijetím)\b",
+    r"\b(?:(?:ne)?(?:bud(?:e|ou)|byl\w?)-li|pokud|pakliže|v\s+případě|jestliže|když|při\s+(?:přijetí|schválení)|jehož\s+přijetím)\b",
     re.IGNORECASE,
 )
 
 # "Pokud by nebyl přijat, budeme hlasovat o I3" is a later vote
 _LATER_RE = re.compile(
     r"(?:A\s+|(?:\w+\s+){1,3}?že\s+|\w+\s+\w+,\s+že\s+)?"
-    r"(?:bud(?:e|ou)-li|pokud|pakliže|v\s+případě|jestliže|když)\b.*?"
+    r"(?:(?:ne)?bud(?:e|ou)-li|pokud|pakliže|v\s+případě|jestliže|když)\b.*?"
     r"(?:přija|přije|schvál|projde|odhlas)",
     re.IGNORECASE,
 )
@@ -357,7 +387,7 @@ _LEG_TECH_RE = re.compile(
 
 # "zahajuji hlasování o těchto legislativně technických úpravách"
 _LEG_TECH_ASKED_RE = re.compile(
-    r"\bhlas(?:ov|uj)\w+\s+(?:(?!smyslu|znění|včetně)\w+\s+){0,4}legislativně[\s-]+technick",
+    r"\bhlas(?:ova[lt]|ování|uj)\w*\s+(?:(?!smyslu|znění|včetně)\w+\s+){0,4}legislativně[\s-]+technick",
     re.IGNORECASE,
 )
 
@@ -460,7 +490,16 @@ def _clean_html(html: str) -> str:
     text = _ADDED_WORD_RE.sub(r"\1", text)
     text = _SHORT_WORD_RE.sub("písmenem ", text)  # its dot is not the end of a sentence
     text = _LOOSE_LETTER_RE.sub(lambda m: m.group(1) or m.group(2), text)
+    text = _SPLIT_LETTER_RE.sub(r"\1", text)
     return _CORRECTED_RE.sub(r"\1", text).strip()
+
+
+def void_votes(html: str) -> set[int]:
+    """Votes the chair calls void in the steno ("vyhlašuji zmatečné Hlasování číslo 7").
+
+    Some of them are missing among the void votes of the open data (10/300).
+    """
+    return {int(a or b) for a, b in _VOID_VOTE_RE.findall(_clean_html(html))}
 
 
 def _count_votes(text: str) -> int:
@@ -650,14 +689,19 @@ def _sentence_letters(
     Returns:
         Tuple of (introduced by a word such as "návrh", bare).
     """
-    for aside in (_AMENDED_RE, _EXCEPT_RE):
-        sentence = aside.sub(" ", sentence)
+    for aside in (_AMENDED_RE, _OTHER_LETTER_RE, _EXCEPT_RE):
+        sentence = aside.sub("", sentence)
+    sentence = _COMMITTEE_IN_LIST_RE.sub(r"\1", sentence)
     named = [
         split_letters(m.group(1))
         for pattern in (_LETTER_RE, _LETTER_FALLBACK_RE)
         for m in pattern.finditer(sentence)
     ]
-    intros = _SHORT_INTRO_RE.findall(sentence) + _LEADING_LETTER_RE.findall(sentence)
+    intros = [
+        raw
+        for pattern in (_SHORT_INTRO_RE, _LEADING_LETTER_RE, _INSERTED_LETTER_RE, _TO_BE_VOTED_RE)
+        for raw in pattern.findall(sentence)
+    ]
     named += _known_lists(intros, known)
     # "viz bod I" is a numeral unless the document has such a letter
     named = [x for x in named if x[0] not in ("I", "V", "X") or not known or x[0] in known]
@@ -722,8 +766,11 @@ def _block_letters(
         if named and _EN_BLOC_RE.search(sentence):
             first = before if _TOGETHER_RE.search(sentence) else []
             named = [list(dict.fromkeys([*first, *(k for x in named for k in x)]))]
-        # "… o návrzích A1, A2. A1, jak tu zaznělo, odstraňuje …"
+        # "… o návrzích A1, A2. A1, jak tu zaznělo, odstraňuje …", "A návrh A2 je druhá část …"
         bare = [x for x in bare if x[0] not in before]
+        # not "K návrhu E1 je stanovisko …"
+        if (described := _DESCRIBED_RE.match(sentence)) and described.group(1) in before:
+            named = [x for x in named if not set(x) < set(before)]
         # "body vyčleněné z balíku bodu A, usnesení A9"
         if named and bare and re.fullmatch(rf"{named[0][0]}\d+", " ".join(bare[0])):
             named, bare = bare, named
@@ -732,7 +779,9 @@ def _block_letters(
     return letters[0], letters[1:]
 
 
-def _document_letters(block_text: str, letter: str, documents: dict[str, list[str]]) -> list[str]:
+def _document_letters(
+    block_text: str, letter: str, grouped: list[str], documents: dict[str, list[str]]
+) -> list[str]:
     """Letters of the sněmovní dokument a block's vote is about, when they correct the letter.
 
     The rapporteur names both ("Návrh P8, sněmovní dokument 2068") and can slip in the
@@ -741,6 +790,7 @@ def _document_letters(block_text: str, letter: str, documents: dict[str, list[st
     Args:
         block_text: Text of one block from the steno section.
         letter: Letter read from the block, "" when it names none.
+        grouped: Letters voted on together with it.
         documents: Document number -> letters of the amendment document.
 
     Returns:
@@ -754,9 +804,15 @@ def _document_letters(block_text: str, letter: str, documents: dict[str, list[st
     else:
         return []
     named = [k for labels in found for k in labels]
-    if not named or letter in named or any(letter.startswith(k) for k in named):
+    if not named or {letter, *grouped} & set(named) or any(letter.startswith(k) for k in named):
         return []
     return named if all(len(labels) == 1 for labels in found) else []
+
+
+def _previous(letter: str) -> str:
+    """The numbered letter before this one: "E2" -> "E1", "" for a lone letter."""
+    base = letter.rstrip("0123456789")
+    return f"{base}{int(letter[len(base) :]) - 1}" if letter != base else ""
 
 
 def _parse_block(
@@ -795,8 +851,12 @@ def _parse_block(
             block_text, pb.withdrawn, frozenset() if again else voted, known
         )
 
-    if documents and (letters := _document_letters(block_text, pb.letter, documents)):
-        pb.letter, *pb.grouped_letters = letters
+    if documents and (
+        letters := _document_letters(block_text, pb.letter, pb.grouped_letters, documents)
+    ):
+        # "E2, vedený pod číslem 941" right after E1: the slip is in the number
+        if not (_previous(pb.letter) in voted and _previous(letters[0]) not in voted):
+            pb.letter, *pb.grouped_letters = letters
 
     # ── Committee stance ──────────────────────────────────────────────────
     # Try inline pattern first: "Stanovisko výboru je doporučující"
@@ -1124,8 +1184,15 @@ def _unvotable_letters(text: str) -> list[str]:
     # "V případě schválení C10 je I nehlasovatelný" says nothing yet
     facts = [s for s in SENTENCE_RE.split(text) if not _CONDITION_RE.search(s)]
     patterns = (_UNVOTABLE_RE, _UNVOTABLE_REVERSED_RE)
-    raws = [m.group(1) for s in facts for p in patterns for m in p.finditer(s)]
-    return list(dict.fromkeys(k for raw in raws for k in split_letters(raw)))
+    out: list[str] = []
+    for m in (m for s in facts for p in patterns for m in p.finditer(s)):
+        letters = split_letters(m.group(1))
+        # "návrhy F7 až F8, F9 je nehlasovatelný": only F9
+        single = (
+            m.re is _UNVOTABLE_RE and re.search(r"\bje\b", m.group(0)) and m.string[m.end()] == "ý"
+        )
+        out += letters[-1:] if single else letters
+    return list(dict.fromkeys(out))
 
 
 def parse_steno_amendments(
@@ -1224,7 +1291,7 @@ def parse_steno_amendments(
     finals = [i for i, b in enumerate(parsed_blocks) if b.is_final]
     own = parsed_blocks[: finals[-1] + 1] if finals else parsed_blocks
     for b in parsed_blocks[len(own) :]:
-        if parsed_blocks[len(own) - 1].is_sure_final:
+        if any(x.is_sure_final for x in own):
             b.letter, b.grouped_letters = "", []
         b.is_procedure |= not b.letter  # a resolution to go with the bill
     unvotable = _unvotable_letters(" ".join(b.text for b in own))

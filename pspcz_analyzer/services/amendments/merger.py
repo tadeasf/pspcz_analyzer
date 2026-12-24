@@ -13,6 +13,7 @@ from loguru import logger
 
 from pspcz_analyzer.models.amendment_models import AmendmentVote, BillAmendmentData
 from pspcz_analyzer.models.tisk_models import PeriodData
+from pspcz_analyzer.services.amendment_letters import unassigned_votes
 from pspcz_analyzer.services.amendments.pdf_parser import PdfAmendment, parse_amendment_pdf
 from pspcz_analyzer.services.tisk.io import (
     download_subtisk_pdf,
@@ -313,6 +314,47 @@ def _surname_stem(name: str) -> str:
     """
     surname = strip_diacritics(name.split()[-1])
     return surname[: max(4, len(surname) - 3)]
+
+
+def join_readings(bills: list[BillAmendmentData]) -> None:
+    """Drop the unvoted copies of letters when the 3rd reading of a bill spans sittings.
+
+    Every entry of the bill got all letters of the document. A letter voted on in one
+    sitting is not "not voted" in the other; one voted in neither stays once, in the entry
+    with an unassigned vote (its fate is unknown), else in the one with the final vote.
+
+    Args:
+        bills: List of bill amendment data (mutated in-place).
+    """
+    by_ct: dict[int, list[BillAmendmentData]] = {}
+    for bill in bills:
+        by_ct.setdefault(bill.ct, []).append(bill)
+    for entries in by_ct.values():
+        if len(entries) < 2:
+            continue
+        keep = max(entries, key=lambda b: (unassigned_votes(b) > 0, b.final_vote is not None))
+        decided = {
+            k.strip().upper()
+            for b in entries
+            for a in b.amendments
+            if a.vote_number or a.is_withdrawn or a.is_unvotable
+            for k in [a.letter, *a.grouped_with]
+            if k
+        }
+        for bill in entries:
+            bill.amendments = [
+                a
+                for a in bill.amendments
+                if a.vote_number
+                or a.is_withdrawn
+                or a.is_unvotable
+                or (bill is keep and not _is_decided(a.letter.strip().upper(), decided))
+            ]
+
+
+def _is_decided(letter: str, decided: set[str]) -> bool:
+    """Whether a letter or one of its numbered parts is among the decided ones."""
+    return any(k == letter or k.startswith(letter) and k[len(letter)].isdigit() for k in decided)
 
 
 def _merge_pdf_and_steno(

@@ -18,13 +18,13 @@ LETTER = rf"(?:{LETTER_BASE})\d{{0,3}}"
 ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10}
 ROMAN_PART = rf"([A-HJ-UWYZ])(\.?)({'|'.join(ROMAN)})"
 # "B1 až B6", "H1 a H2", "F1, F2, F3 a F4", "C6 nebo K" (one text twice); "I2.9" is a point of a letter, not a letter
-LETTER_LIST = rf"(?-i:{LETTER}(?:(?:,\s*|\s+a\s+|\s+nebo\s+|\s+až\s+){LETTER})*\b(?!\.\d))"
+LETTER_LIST = rf"(?-i:{LETTER}(?:(?:,?\s+a\s+|,\s*|\s+nebo\s+|\s+až\s+){LETTER})*\b(?!\.\d))"
 # "B7.2 až B7.4", "E2.2, E2.3 a E2.4": parts voted one by one
 DOTTED_LIST = r"[A-Z]\d+\.\d+(?:(?:,\s*|\s+a\s+|\s+až\s+)[A-Z]\d+\.\d+)*\b(?!\.\d)"
 
 # not "Data agend PS (ke stažení)", which is in the footer of every page
 _WITHDRAWAL_WORD_RE = re.compile(
-    r"zpětvzet|\bstah(?:uji|uje)\b|\bstáhl\w*|(?<!\bke )\bstažen[íaoy]?\b|\b(?:beru|bere|bereme|vz(?:ít|at[aoy]?))\s+zpět",
+    r"zpětvzet|\bstah(?:uji|uje)\b|\bstáhl\w*|\bstáhnout\b|(?<!\bke )\bstažen[íaoy]?\b|\b(?:beru|bere|bereme|vz(?:ít|at[aoy]?))\s+zpět",
     re.IGNORECASE,
 )
 # The vote itself: "hlasovali o těchto zpětvzetích", "O zpětvzetí … musíme hlasovat" just
@@ -50,7 +50,7 @@ _VOTED_NEXT_RE = re.compile(
 VOTE_INSTEAD_RE = re.compile(
     r"(?:\b(?:proto|takže|tudíž|čili|a)|,)\s+(?=(?:\w+\s+){0,2}"
     r"(?:budeme|bychom|můžeme|hlasujeme|jdeme|přejdeme|přecházíme|přistupujeme|přistoupíme|"
-    r"posouváme|pustíme|přesuneme|přesouváme|pokračujeme|dostáváme|následuje)\b)|,\s+tedy\s+(?=návrh)",
+    r"posouváme|pustíme|přesuneme|přesouváme|pokračujeme|přikročíme|dostáváme|následuje)\b)|,\s+tedy\s+(?=návrh)",
     re.IGNORECASE,
 )
 
@@ -70,7 +70,7 @@ SENTENCE_RE = re.compile(
 def split_letters(raw: str) -> list[str]:
     """Letters of a list with ranges expanded: "A, B1 až B3" -> A, B1, B2, B3."""
     out: list[str] = []
-    for part in re.split(r"\s+(?:a|nebo)\s+|,\s*", raw.strip()):
+    for part in re.split(r",?\s+(?:a|nebo)\s+|,\s*", raw.strip()):
         bounds = re.fullmatch(r"([A-Z][a-z]?(?:\d+\.)?)(\d+)\s+až\s+\1(\d+)", part.strip())
         if bounds:
             letter, first, last = bounds.groups()

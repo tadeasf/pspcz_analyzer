@@ -237,6 +237,19 @@ def _labels_and_documents(letter: str, raw_text: str) -> tuple[list[str], dict[s
     return list(dict.fromkeys(labels)), documents
 
 
+def number_by_order(pdf: PdfAmendment) -> None:
+    """Number the parts of a letter whose document only lists their sněmovní dokumenty.
+
+    "G." / "SD 5685" / "SD 5686" becomes G1, G2 when the House votes on "G3" (8/866).
+
+    Args:
+        pdf: Letter of the consolidated amendment document, mutated in place.
+    """
+    if len(pdf.documents) > 1 and len(pdf.labels) == 1:
+        pdf.documents = {n: [f"{pdf.letter}{i}"] for i, n in enumerate(pdf.documents, start=1)}
+        pdf.labels += [part for parts in pdf.documents.values() for part in parts]
+
+
 def _committee_name(header: str) -> str:
     """Committee name in the nominative from a committee letter header.
 

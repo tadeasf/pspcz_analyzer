@@ -179,7 +179,8 @@ def law_groups(data: PeriodData, lang: str = "cs", include_empty: bool = False) 
 
     groups: list[dict] = []
     for ct, bills in by_ct.items():
-        latest = bills[-1]
+        # a reading begun in one sitting can end in one with a lower number
+        latest = next((b for b in reversed(bills) if b.final_vote), bills[-1])
         letters = [
             _letter_row(row, bill, lang, women)
             for bill in bills
