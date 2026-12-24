@@ -2743,6 +2743,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../steno_withdrawals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    steno_withdrawals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../submitter_resolver/" class="md-nav__link">
         
   
@@ -5217,8 +5245,7 @@ and extracts submitter names and sub-amendment text for each.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pspcz_analyzer/services/amendments/pdf_parser.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-226">226</a></span>
-<span class="normal"><a href="#__codelineno-0-227">227</a></span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-227">227</a></span>
 <span class="normal"><a href="#__codelineno-0-228">228</a></span>
 <span class="normal"><a href="#__codelineno-0-229">229</a></span>
 <span class="normal"><a href="#__codelineno-0-230">230</a></span>
@@ -5266,56 +5293,57 @@ and extracts submitter names and sub-amendment text for each.</p>
 <span class="normal"><a href="#__codelineno-0-272">272</a></span>
 <span class="normal"><a href="#__codelineno-0-273">273</a></span>
 <span class="normal"><a href="#__codelineno-0-274">274</a></span>
-<span class="normal"><a href="#__codelineno-0-275">275</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-226" name="__codelineno-0-226"></a><span class="k">def</span><span class="w"> </span><span class="nf">parse_amendment_pdf</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">PdfAmendment</span><span class="p">]:</span>
-<a id="__codelineno-0-227" name="__codelineno-0-227"></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;Parse extracted amendment PDF text into structured amendments.</span>
-<a id="__codelineno-0-228" name="__codelineno-0-228"></a>
-<a id="__codelineno-0-229" name="__codelineno-0-229"></a><span class="sd">    Splits by top-level letter headers (A., B., C., ...) of MPs and committees</span>
-<a id="__codelineno-0-230" name="__codelineno-0-230"></a><span class="sd">    and extracts submitter names and sub-amendment text for each.</span>
-<a id="__codelineno-0-231" name="__codelineno-0-231"></a>
-<a id="__codelineno-0-232" name="__codelineno-0-232"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-233" name="__codelineno-0-233"></a><span class="sd">        text: Raw text extracted from the amendment PDF.</span>
-<a id="__codelineno-0-234" name="__codelineno-0-234"></a>
-<a id="__codelineno-0-235" name="__codelineno-0-235"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-236" name="__codelineno-0-236"></a><span class="sd">        List of PdfAmendment, one per letter. Returns empty list if</span>
-<a id="__codelineno-0-237" name="__codelineno-0-237"></a><span class="sd">        the text has no parseable structure.</span>
-<a id="__codelineno-0-238" name="__codelineno-0-238"></a><span class="sd">    &quot;&quot;&quot;</span>
-<a id="__codelineno-0-239" name="__codelineno-0-239"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="n">text</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">text</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
-<a id="__codelineno-0-240" name="__codelineno-0-240"></a>        <span class="k">return</span> <span class="p">[]</span>
-<a id="__codelineno-0-241" name="__codelineno-0-241"></a>
-<a id="__codelineno-0-242" name="__codelineno-0-242"></a>    <span class="n">headers</span> <span class="o">=</span> <span class="n">_letter_headers</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
-<a id="__codelineno-0-243" name="__codelineno-0-243"></a>
-<a id="__codelineno-0-244" name="__codelineno-0-244"></a>    <span class="c1"># Fallback to alternative format without title prefix</span>
-<a id="__codelineno-0-245" name="__codelineno-0-245"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="n">headers</span><span class="p">:</span>
-<a id="__codelineno-0-246" name="__codelineno-0-246"></a>        <span class="n">matches</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">_LETTER_HEADER_ALT_RE</span><span class="o">.</span><span class="n">finditer</span><span class="p">(</span><span class="n">text</span><span class="p">))</span>
-<a id="__codelineno-0-247" name="__codelineno-0-247"></a>        <span class="k">if</span> <span class="n">matches</span><span class="p">:</span>
-<a id="__codelineno-0-248" name="__codelineno-0-248"></a>            <span class="k">return</span> <span class="n">_parse_with_alt_headers</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">matches</span><span class="p">)</span>
-<a id="__codelineno-0-249" name="__codelineno-0-249"></a>        <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">&quot;No amendment letter headers found in PDF text (</span><span class="si">{}</span><span class="s2"> chars)&quot;</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">))</span>
-<a id="__codelineno-0-250" name="__codelineno-0-250"></a>        <span class="k">return</span> <span class="p">[]</span>
-<a id="__codelineno-0-251" name="__codelineno-0-251"></a>
-<a id="__codelineno-0-252" name="__codelineno-0-252"></a>    <span class="n">amendments</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">PdfAmendment</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-<a id="__codelineno-0-253" name="__codelineno-0-253"></a>
-<a id="__codelineno-0-254" name="__codelineno-0-254"></a>    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="p">(</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">,</span> <span class="n">letter</span><span class="p">,</span> <span class="n">names</span><span class="p">,</span> <span class="n">title</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">headers</span><span class="p">):</span>
-<a id="__codelineno-0-255" name="__codelineno-0-255"></a>        <span class="c1"># Section runs from end of header line to start of next header (or end)</span>
-<a id="__codelineno-0-256" name="__codelineno-0-256"></a>        <span class="n">section_end</span> <span class="o">=</span> <span class="n">headers</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">headers</span><span class="p">)</span> <span class="k">else</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
-<a id="__codelineno-0-257" name="__codelineno-0-257"></a>        <span class="n">section_text</span> <span class="o">=</span> <span class="n">text</span><span class="p">[</span><span class="n">end</span><span class="p">:</span><span class="n">section_end</span><span class="p">]</span>
-<a id="__codelineno-0-258" name="__codelineno-0-258"></a>        <span class="n">raw_text</span> <span class="o">=</span> <span class="n">text</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">section_end</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
-<a id="__codelineno-0-259" name="__codelineno-0-259"></a>
-<a id="__codelineno-0-260" name="__codelineno-0-260"></a>        <span class="n">amendments</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-<a id="__codelineno-0-261" name="__codelineno-0-261"></a>            <span class="n">PdfAmendment</span><span class="p">(</span>
-<a id="__codelineno-0-262" name="__codelineno-0-262"></a>                <span class="n">letter</span><span class="o">=</span><span class="n">letter</span><span class="p">,</span>
-<a id="__codelineno-0-263" name="__codelineno-0-263"></a>                <span class="n">submitter_names</span><span class="o">=</span><span class="n">names</span><span class="p">,</span>
-<a id="__codelineno-0-264" name="__codelineno-0-264"></a>                <span class="n">submitter_titles</span><span class="o">=</span><span class="p">[</span><span class="n">title</span><span class="p">],</span>
-<a id="__codelineno-0-265" name="__codelineno-0-265"></a>                <span class="n">sub_amendments</span><span class="o">=</span><span class="n">_parse_sub_amendments</span><span class="p">(</span><span class="n">letter</span><span class="p">,</span> <span class="n">section_text</span><span class="p">),</span>
-<a id="__codelineno-0-266" name="__codelineno-0-266"></a>                <span class="n">raw_text</span><span class="o">=</span><span class="n">raw_text</span><span class="p">,</span>
-<a id="__codelineno-0-267" name="__codelineno-0-267"></a>            <span class="p">)</span>
-<a id="__codelineno-0-268" name="__codelineno-0-268"></a>        <span class="p">)</span>
-<a id="__codelineno-0-269" name="__codelineno-0-269"></a>
-<a id="__codelineno-0-270" name="__codelineno-0-270"></a>    <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span>
-<a id="__codelineno-0-271" name="__codelineno-0-271"></a>        <span class="s2">&quot;Parsed </span><span class="si">{}</span><span class="s2"> amendment letters from PDF (</span><span class="si">{}</span><span class="s2"> chars)&quot;</span><span class="p">,</span>
-<a id="__codelineno-0-272" name="__codelineno-0-272"></a>        <span class="nb">len</span><span class="p">(</span><span class="n">amendments</span><span class="p">),</span>
-<a id="__codelineno-0-273" name="__codelineno-0-273"></a>        <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">),</span>
-<a id="__codelineno-0-274" name="__codelineno-0-274"></a>    <span class="p">)</span>
-<a id="__codelineno-0-275" name="__codelineno-0-275"></a>    <span class="k">return</span> <span class="n">amendments</span>
+<span class="normal"><a href="#__codelineno-0-275">275</a></span>
+<span class="normal"><a href="#__codelineno-0-276">276</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-227" name="__codelineno-0-227"></a><span class="k">def</span><span class="w"> </span><span class="nf">parse_amendment_pdf</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">PdfAmendment</span><span class="p">]:</span>
+<a id="__codelineno-0-228" name="__codelineno-0-228"></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;Parse extracted amendment PDF text into structured amendments.</span>
+<a id="__codelineno-0-229" name="__codelineno-0-229"></a>
+<a id="__codelineno-0-230" name="__codelineno-0-230"></a><span class="sd">    Splits by top-level letter headers (A., B., C., ...) of MPs and committees</span>
+<a id="__codelineno-0-231" name="__codelineno-0-231"></a><span class="sd">    and extracts submitter names and sub-amendment text for each.</span>
+<a id="__codelineno-0-232" name="__codelineno-0-232"></a>
+<a id="__codelineno-0-233" name="__codelineno-0-233"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-234" name="__codelineno-0-234"></a><span class="sd">        text: Raw text extracted from the amendment PDF.</span>
+<a id="__codelineno-0-235" name="__codelineno-0-235"></a>
+<a id="__codelineno-0-236" name="__codelineno-0-236"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-237" name="__codelineno-0-237"></a><span class="sd">        List of PdfAmendment, one per letter. Returns empty list if</span>
+<a id="__codelineno-0-238" name="__codelineno-0-238"></a><span class="sd">        the text has no parseable structure.</span>
+<a id="__codelineno-0-239" name="__codelineno-0-239"></a><span class="sd">    &quot;&quot;&quot;</span>
+<a id="__codelineno-0-240" name="__codelineno-0-240"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="n">text</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">text</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+<a id="__codelineno-0-241" name="__codelineno-0-241"></a>        <span class="k">return</span> <span class="p">[]</span>
+<a id="__codelineno-0-242" name="__codelineno-0-242"></a>
+<a id="__codelineno-0-243" name="__codelineno-0-243"></a>    <span class="n">headers</span> <span class="o">=</span> <span class="n">_letter_headers</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+<a id="__codelineno-0-244" name="__codelineno-0-244"></a>
+<a id="__codelineno-0-245" name="__codelineno-0-245"></a>    <span class="c1"># Fallback to alternative format without title prefix</span>
+<a id="__codelineno-0-246" name="__codelineno-0-246"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="n">headers</span><span class="p">:</span>
+<a id="__codelineno-0-247" name="__codelineno-0-247"></a>        <span class="n">matches</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">_LETTER_HEADER_ALT_RE</span><span class="o">.</span><span class="n">finditer</span><span class="p">(</span><span class="n">text</span><span class="p">))</span>
+<a id="__codelineno-0-248" name="__codelineno-0-248"></a>        <span class="k">if</span> <span class="n">matches</span><span class="p">:</span>
+<a id="__codelineno-0-249" name="__codelineno-0-249"></a>            <span class="k">return</span> <span class="n">_parse_with_alt_headers</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">matches</span><span class="p">)</span>
+<a id="__codelineno-0-250" name="__codelineno-0-250"></a>        <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">&quot;No amendment letter headers found in PDF text (</span><span class="si">{}</span><span class="s2"> chars)&quot;</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">))</span>
+<a id="__codelineno-0-251" name="__codelineno-0-251"></a>        <span class="k">return</span> <span class="p">[]</span>
+<a id="__codelineno-0-252" name="__codelineno-0-252"></a>
+<a id="__codelineno-0-253" name="__codelineno-0-253"></a>    <span class="n">amendments</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">PdfAmendment</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+<a id="__codelineno-0-254" name="__codelineno-0-254"></a>
+<a id="__codelineno-0-255" name="__codelineno-0-255"></a>    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="p">(</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">,</span> <span class="n">letter</span><span class="p">,</span> <span class="n">names</span><span class="p">,</span> <span class="n">title</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">headers</span><span class="p">):</span>
+<a id="__codelineno-0-256" name="__codelineno-0-256"></a>        <span class="c1"># Section runs from end of header line to start of next header (or end)</span>
+<a id="__codelineno-0-257" name="__codelineno-0-257"></a>        <span class="n">section_end</span> <span class="o">=</span> <span class="n">headers</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">headers</span><span class="p">)</span> <span class="k">else</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+<a id="__codelineno-0-258" name="__codelineno-0-258"></a>        <span class="n">section_text</span> <span class="o">=</span> <span class="n">text</span><span class="p">[</span><span class="n">end</span><span class="p">:</span><span class="n">section_end</span><span class="p">]</span>
+<a id="__codelineno-0-259" name="__codelineno-0-259"></a>        <span class="n">raw_text</span> <span class="o">=</span> <span class="n">text</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">section_end</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+<a id="__codelineno-0-260" name="__codelineno-0-260"></a>
+<a id="__codelineno-0-261" name="__codelineno-0-261"></a>        <span class="n">amendments</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+<a id="__codelineno-0-262" name="__codelineno-0-262"></a>            <span class="n">PdfAmendment</span><span class="p">(</span>
+<a id="__codelineno-0-263" name="__codelineno-0-263"></a>                <span class="n">letter</span><span class="o">=</span><span class="n">letter</span><span class="p">,</span>
+<a id="__codelineno-0-264" name="__codelineno-0-264"></a>                <span class="n">submitter_names</span><span class="o">=</span><span class="n">names</span><span class="p">,</span>
+<a id="__codelineno-0-265" name="__codelineno-0-265"></a>                <span class="n">submitter_titles</span><span class="o">=</span><span class="p">[</span><span class="n">title</span><span class="p">],</span>
+<a id="__codelineno-0-266" name="__codelineno-0-266"></a>                <span class="n">sub_amendments</span><span class="o">=</span><span class="n">_parse_sub_amendments</span><span class="p">(</span><span class="n">letter</span><span class="p">,</span> <span class="n">section_text</span><span class="p">),</span>
+<a id="__codelineno-0-267" name="__codelineno-0-267"></a>                <span class="n">raw_text</span><span class="o">=</span><span class="n">raw_text</span><span class="p">,</span>
+<a id="__codelineno-0-268" name="__codelineno-0-268"></a>            <span class="p">)</span>
+<a id="__codelineno-0-269" name="__codelineno-0-269"></a>        <span class="p">)</span>
+<a id="__codelineno-0-270" name="__codelineno-0-270"></a>
+<a id="__codelineno-0-271" name="__codelineno-0-271"></a>    <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span>
+<a id="__codelineno-0-272" name="__codelineno-0-272"></a>        <span class="s2">&quot;Parsed </span><span class="si">{}</span><span class="s2"> amendment letters from PDF (</span><span class="si">{}</span><span class="s2"> chars)&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-273" name="__codelineno-0-273"></a>        <span class="nb">len</span><span class="p">(</span><span class="n">amendments</span><span class="p">),</span>
+<a id="__codelineno-0-274" name="__codelineno-0-274"></a>        <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">),</span>
+<a id="__codelineno-0-275" name="__codelineno-0-275"></a>    <span class="p">)</span>
+<a id="__codelineno-0-276" name="__codelineno-0-276"></a>    <span class="k">return</span> <span class="n">amendments</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>

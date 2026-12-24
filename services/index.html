@@ -3398,6 +3398,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../reference/pspcz_analyzer/services/amendments/steno_withdrawals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    steno_withdrawals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../reference/pspcz_analyzer/services/amendments/submitter_resolver/" class="md-nav__link">
         
   
@@ -6571,7 +6599,14 @@
 <p>Scrapes stenographic record pages from psp.cz for third-reading sessions. Downloads HTML pages containing spoken-word records of amendment debates.</p>
 <p>Sub-pages are fetched through <code>_download_subpage_tracked</code>, shared with the vote steno stage. psp.cz first publishes a page as unauthorized and replaces it 3-6 weeks later (sometimes months) with the authorized text, which can differ (punctuation, added or removed sentences). <code>services/steno_page_state.py</code> keeps per sitting <code>steno/{period}/state_{schuze}.json</code> with each page's state, the hash of its speech text and the next check: unauthorized pages daily, authorized but not proofread every 14 days, final every 90 days (<code>STENO_RECHECK_*</code>). A cached page without an entry is checked once on its next use; its first hash is a baseline. A changed hash marks the page <code>amend_stale</code>: the amendment parse stage then redoes the summaries of the bills read from it and lists their corrected letters for review (<code>amendments/steno_changes.py</code>). Vote records compare their window on the speech text (<code>services/vote_steno_changes.py</code>) and are only re-extracted when the speech under them changed.</p>
 <h3 id="steno-parser-servicesamendmentssteno_parserpy">Steno Parser (<code>services/amendments/steno_parser.py</code>)<a class="headerlink" href="#steno-parser-servicesamendmentssteno_parserpy" title="Permanent link">&para;</a></h3>
-<p>Parses scraped steno HTML into structured data: speaker names, speech text, amendment references, and voting contexts.</p>
+<p>Splits the voting part into one block per announced vote ("Hlasování číslo N ... Návrh byl přijat") and finds the letter each block is about. Rules learned on real sittings (#134):</p>
+<ul>
+<li>Steno pages are shared by neighbouring agenda items, so votes that <code>hl_hlasovani</code> assigns to another item (<code>foreign_votes</code>) are dropped. The page after the item's last one is read too, because the final vote is often there.</li>
+<li>Letters are capitals only ("písmenem E, předkladatel" is E, not E and P). Letters in "je nehlasovatelný" sentences, withdrawn letters and letters already voted on are not the subject of the vote.</li>
+<li>The final vote is recognised by its resolution ("vyslovuje souhlas s ... návrhem zákona"); reading out the procedure also ends with "návrh zákona jako celek".</li>
+<li>Withdrawals (<code>services/amendments/steno_withdrawals.py</code>) are read from the sentences that announce them ("zpětvzetí ... pod písmeny H1 a H2") and only for letters nobody voted on. The vote on withdrawals itself is not a vote on an amendment.</li>
+</ul>
+<p><code>merger.py</code> then adds the numbered parts the steno never names (I1 when I2 was voted on) and gives a vote without a letter to the only open letter of the MP the rapporteur named (<code>match_source = "submitter_name"</code>, shown as uncertain).</p>
 <h3 id="submitter-resolver-servicesamendmentssubmitter_resolverpy">Submitter Resolver (<code>services/amendments/submitter_resolver.py</code>)<a class="headerlink" href="#submitter-resolver-servicesamendmentssubmitter_resolverpy" title="Permanent link">&para;</a></h3>
 <p>Resolves amendment submitter names (from PDF text) to MP records in the shared persons/MP tables. Handles name variations, party affiliations, and group submissions.</p>
 <h3 id="coalition-service-servicesamendmentscoalition_servicepy">Coalition Service (<code>services/amendments/coalition_service.py</code>)<a class="headerlink" href="#coalition-service-servicesamendmentscoalition_servicepy" title="Permanent link">&para;</a></h3>

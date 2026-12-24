@@ -2741,6 +2741,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../services/amendments/steno_withdrawals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    steno_withdrawals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../services/amendments/submitter_resolver/" class="md-nav__link">
         
   
@@ -4980,9 +5008,9 @@ the public site applies them on its next request.</p>
 <a id="__codelineno-0-131" name="__codelineno-0-131"></a>    <span class="k">if</span> <span class="n">period</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">svc</span><span class="o">.</span><span class="n">available_periods</span><span class="p">:</span>
 <a id="__codelineno-0-132" name="__codelineno-0-132"></a>        <span class="n">period</span> <span class="o">=</span> <span class="n">DEFAULT_PERIOD</span>
 <a id="__codelineno-0-133" name="__codelineno-0-133"></a>    <span class="k">return</span> <span class="n">templates</span><span class="o">.</span><span class="n">TemplateResponse</span><span class="p">(</span>
-<a id="__codelineno-0-134" name="__codelineno-0-134"></a>        <span class="s2">&quot;corrections.html&quot;</span><span class="p">,</span>
-<a id="__codelineno-0-135" name="__codelineno-0-135"></a>        <span class="p">{</span>
-<a id="__codelineno-0-136" name="__codelineno-0-136"></a>            <span class="s2">&quot;request&quot;</span><span class="p">:</span> <span class="n">request</span><span class="p">,</span>
+<a id="__codelineno-0-134" name="__codelineno-0-134"></a>        <span class="n">request</span><span class="p">,</span>
+<a id="__codelineno-0-135" name="__codelineno-0-135"></a>        <span class="s2">&quot;corrections.html&quot;</span><span class="p">,</span>
+<a id="__codelineno-0-136" name="__codelineno-0-136"></a>        <span class="p">{</span>
 <a id="__codelineno-0-137" name="__codelineno-0-137"></a>            <span class="s2">&quot;admin_user&quot;</span><span class="p">:</span> <span class="n">get_session_username</span><span class="p">(</span><span class="n">request</span><span class="p">),</span>
 <a id="__codelineno-0-138" name="__codelineno-0-138"></a>            <span class="s2">&quot;available_periods&quot;</span><span class="p">:</span> <span class="n">svc</span><span class="o">.</span><span class="n">available_periods</span><span class="p">,</span>
 <a id="__codelineno-0-139" name="__codelineno-0-139"></a>            <span class="s2">&quot;period&quot;</span><span class="p">:</span> <span class="n">period</span><span class="p">,</span>
