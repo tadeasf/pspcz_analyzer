@@ -35,7 +35,7 @@ _KIND_PATTERNS: dict[str, re.Pattern[str]] = {
     "reject": re.compile(r"zamítnutí|zamítnout|zamítl"),
     "return": re.compile(r"vrácení|vrátit (?:návrh )?(?:navrhovateli|k dopracování)"),
     "committee": re.compile(r"přikáz|lhůt\w* k projednání|zkrácení lhůty"),
-    "objection": re.compile(r"námitk"),
+    "objection": re.compile(r"námit(?:k|ce)"),
     "challenge": re.compile(r"zpochybn"),
     "procedural": re.compile(
         r"pořad|přestávk|procedur|protinávrh|sloučen|jednat (?:a hlasovat )?i po|"

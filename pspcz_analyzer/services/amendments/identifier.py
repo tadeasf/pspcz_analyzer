@@ -19,6 +19,7 @@ from pspcz_analyzer.config import (
     TISKY_META_DIR,
 )
 from pspcz_analyzer.models.amendment_models import BillAmendmentData
+from pspcz_analyzer.models.enums import VoteOutcome
 from pspcz_analyzer.models.tisk_models import PeriodData, TiskInfo
 from pspcz_analyzer.services.tisk.cache_manager import TiskCacheManager
 from pspcz_analyzer.services.tisk.io import HISTORY_PARSER_VERSION
@@ -206,11 +207,17 @@ def _identify_third_reading_bods(
     return candidates
 
 
+_OFFICIAL_RESULTS: dict[str | None, str] = {
+    VoteOutcome.PASSED: "accepted",
+    VoteOutcome.REJECTED: "rejected",
+}
+
+
 def _resolve_vote_ids(
     amendments: list[BillAmendmentData],
     period_data: PeriodData,
 ) -> None:
-    """Resolve vote_number (cislo) to id_hlasovani via the votes DataFrame.
+    """Resolve vote_number (cislo) to id_hlasovani and the official result.
 
     Mutates the AmendmentVote objects in-place. A match is only accepted when
     the official vote belongs to the same agenda item (bod) – guarding against
@@ -255,6 +262,12 @@ def _resolve_vote_ids(
                 )
                 continue
             amend.id_hlasovani = row["id_hlasovani"]
+            official = _OFFICIAL_RESULTS.get(row.get("vysledek"), amend.result)
+            if amend.result in ("accepted", "rejected") and amend.result != official:
+                bill.parse_warnings.append(
+                    f"Vote {amend.vote_number}: steno read as {amend.result}, officially {official}"
+                )
+            amend.result = official
 
         unresolved = [a for a in all_amends if a.vote_number > 0 and a.id_hlasovani is None]
         if unresolved:

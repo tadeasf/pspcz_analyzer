@@ -23,6 +23,13 @@ _WITHDRAWAL_VOTE_RE = re.compile(
 _FIRST_PERSON_RE = re.compile(r"\b(?:stahuj[ie]|beru\s+zpět)\b.*pozměňovac", re.IGNORECASE)
 _VOTE_CONTEXT_CHARS = 600
 
+# "Návrhy E a G byly staženy, takže nyní bychom hlasovali o návrhu F": F was not withdrawn
+_VOTED_NEXT_RE = re.compile(
+    rf"\bhlas(?:ov|uj)\w*\s+(?:\w+\s+)?o\s+(?:pozměňovac\w+\s+)?návr[hz]\w*\s+"
+    rf"(?:pod\s+)?(?:(?:písmen|označen)\w+\s+)*{LETTER_LIST}",
+    re.IGNORECASE,
+)
+
 # A lone capital counts only after an introducing word
 _NAMED_RE = re.compile(rf"(?:písmen\w+|označen\w+|návrh\w*)\s+({LETTER_LIST})", re.IGNORECASE)
 _NUMBERED_RE = re.compile(r"\b[A-Z]\d{1,2}(?:\s+až\s+[A-Z]\d{1,2})?\b(?!\.\d)")
@@ -60,6 +67,7 @@ def withdrawn_letters(text: str) -> list[str]:
     out: list[str] = []
     previous: list[str] = []
     for sentence in SENTENCE_RE.split(text):
+        sentence = _VOTED_NEXT_RE.sub(" ", sentence)
         raws = [*_NAMED_RE.findall(sentence), *_NUMBERED_RE.findall(sentence)]
         letters = [k for raw in raws for k in split_letters(raw)]
         if _WITHDRAWAL_WORD_RE.search(sentence):

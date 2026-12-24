@@ -381,6 +381,8 @@ Splits the voting part into one block per announced vote ("Hlasování číslo N
 - Steno pages are shared by neighbouring agenda items, so votes that `hl_hlasovani` assigns to another item (`foreign_votes`) are dropped. The page after the item's last one is read too, because the final vote is often there.
 - Letters are capitals only ("písmenem E, předkladatel" is E, not E and P). Letters in "je nehlasovatelný" sentences, withdrawn letters and letters already voted on are not the subject of the vote.
 - The final vote is recognised by its resolution ("vyslovuje souhlas s ... návrhem zákona"); reading out the procedure also ends with "návrh zákona jako celek".
+- Every announced vote ends a block, even when its result is worded in a way the parser does not know; otherwise its letters would go to the next vote. `_resolve_vote_ids` then takes the result from `hl_hlasovani`, which also wins over a misread steno result (the difference goes to `parse_warnings`).
+- Votes on the procedure, on an adjournment, on returning the bill to the 2nd reading and on an objection ("o zpochybnění hlasování") are not about a letter (`vote_kind` from `vote_steno_text.py` gives the kind closest to the vote). The vote repeated after a passed objection replaces the challenged one.
 - Withdrawals (`services/amendments/steno_withdrawals.py`) are read from the sentences that announce them ("zpětvzetí ... pod písmeny H1 a H2") and only for letters nobody voted on. The vote on withdrawals itself is not a vote on an amendment.
 
 `merger.py` then adds the numbered parts the steno never names (I1 when I2 was voted on) and gives a vote without a letter to the only open letter of the MP the rapporteur named (`match_source = "submitter_name"`, shown as uncertain).

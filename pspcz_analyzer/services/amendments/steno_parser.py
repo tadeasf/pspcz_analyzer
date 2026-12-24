@@ -8,6 +8,7 @@ matching the highly standardized phrases used by the chair/rapporteur.
 import re
 from dataclasses import dataclass, field
 from html import unescape as html_unescape
+from itertools import pairwise
 
 import polars as pl
 from loguru import logger
@@ -21,6 +22,7 @@ from pspcz_analyzer.services.amendments.steno_withdrawals import (
     split_letters,
     withdrawn_letters,
 )
+from pspcz_analyzer.services.vote_steno_text import vote_kind
 
 # ── Compiled regex patterns ────────────────────────────────────────────────
 
@@ -121,6 +123,14 @@ _VOTE_RESULT_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 
+# An announced vote whose result is in words the pattern above does not know ("Návrh byl
+# tedy zamítnout", "Návrh jsme přijali"). It still ends its block, or its letters would go to
+# the next vote; the result then comes from hl_hlasovani (identifier._resolve_vote_ids).
+_VOTE_TALLY_RE = re.compile(
+    r"[Hh]lasování\s+\(?(?:pořadové\s+)?(?:číslo|č\.)\s*(\d+)([^.?!]*?(?:přihlášen|přítomn)[^.?!]*)",
+    re.IGNORECASE,
+)
+
 # Final passage vote – "návrh zákona jako celku". The "návrh" prefix is
 # REQUIRED: bare "zákon jako celku" appears in debate and in the
 # rapporteur's vote-list reading, which must not flag amendment blocks.
@@ -160,10 +170,22 @@ _PROCEDURE_RE = re.compile(
     r"protinávrh\w*\s+(?:na\s+)?(?:hlasovací\s+)?procedur|o\s+návrhu\s+procedury|"
     r"hlasovat\s+o\s+(?:tomto\s+)?protinávrhu|o\s+(?:\w+\s+){0,3}proceduře|"
     r"(?:hlasovací|schvalovat|tuto)\s+proceduru|"
-    r"procedurální\w*\s+návrh",
+    r"procedurální\w*\s+návrh|"
+    r"vrá(?:til\w*|tit|cení)\s+(?:\w+\s+){0,3}do\s+druhého\s+čtení|"
+    r"přerušit\s+(?:\w+\s+){0,3}do\s+\d|přerušení\s+(?:jednání|schůze|bodu|projednávání)|"
+    r"ukončení\s+rozpravy",
     re.IGNORECASE,
 )
+# Vote on the objection to a vote ("budeme hlasovat o námitce", "kdo je pro vznesenou
+# námitku"); when it passes, the challenged vote is repeated
+_OBJECTION_RE = re.compile(
+    r"\b(?:o|pro|hlasovat)\s+(?:\w+\s+){0,2}(?:námit|zpochybnění)", re.IGNORECASE
+)
+_AFTER_OBJECTION_RE = re.compile(
+    r"\bznovu\b|\bz?opak|ještě\s+jednou|námitka\s+byla\s+přijata", re.IGNORECASE
+)
 _PROCEDURE_TAIL_CHARS = 450
+_QUESTION_CHARS = 150  # "kdo je pro navrženou proceduru? Zvedne ruku a zmáčkne tlačítko …"
 
 # Letter-less committee amendment: "pozměňovací návrh hospodářského výboru",
 # "návrh výboru pro zdravotnictví"
@@ -183,6 +205,11 @@ _UNVOTABLE_REVERSED_RE = re.compile(
 )
 # "Je tu návrh C9, o něm se nehlasuje"
 _NOT_VOTED_RE = re.compile(r"nehlasovateln|\bnehlasuj|hlasovat\s+nebudeme", re.IGNORECASE)
+
+# "Návrh B se tímto stává nehlasovatelný, a proto budeme hlasovat již o návrhu C"
+_VOTE_INSTEAD_RE = re.compile(
+    r"\b(?:proto|takže)\s+(?=(?:\w+\s+){0,2}(?:budeme|bychom)\s+(?:\w+\s+)?hlasova)", re.IGNORECASE
+)
 
 # "Znovu budeme hlasovat o pozměňovacím návrhu D": the repeated vote replaces the first one
 _REPEAT_RE = re.compile(r"\bznovu\s+(?:\w+\s+){0,2}hlas\w+\s+o\b", re.IGNORECASE)
@@ -260,6 +287,8 @@ class _ParseBlock:
     is_leg_tech: bool = False
     mentions_leg_tech: bool = False
     is_procedure: bool = False
+    is_objection: bool = False
+    challenged_letter: str = ""
     committee_name: str = ""
     grouped_letters: list[str] = field(default_factory=list)
     withdrawn: list[str] = field(default_factory=list)
@@ -335,6 +364,7 @@ def _normalize_result(raw: str) -> str:
     if (
         "nebyl přijat" in lower
         or "nebyl schválen" in lower
+        or "nebyl vysloven" in lower
         or "nepřijat" in lower
         or "zamítnut" in lower
         or "neprošel" in lower
@@ -356,7 +386,7 @@ def _normalize_result(raw: str) -> str:
 
 
 def _split_into_blocks(section: str) -> list[str]:
-    """Split the amendment section into blocks at each vote result.
+    """Split the amendment section into blocks at each vote.
 
     Each block contains the letter introduction, vote number, and result, in
     that order (intro precedes the number, result follows it), so a block maps
@@ -367,9 +397,13 @@ def _split_into_blocks(section: str) -> list[str]:
         section: The amendment voting section text.
 
     Returns:
-        List of text blocks, each ending at a vote result.
+        List of text blocks, each ending at a vote result (or at the vote's tally when
+        the result is not recognised).
     """
     matches = list(_VOTE_RESULT_RE.finditer(section))
+    with_result = {m.group(1) for m in matches}
+    matches += [m for m in _VOTE_TALLY_RE.finditer(section) if m.group(1) not in with_result]
+    matches.sort(key=lambda m: m.start())
     if not matches:
         return [section] if section.strip() else []
 
@@ -424,6 +458,9 @@ def _without_unvotable(sentence: str) -> str:
     """A sentence without its part on letters that cannot be voted (any more)."""
     if not _NOT_VOTED_RE.search(sentence):
         return sentence
+    instead = _VOTE_INSTEAD_RE.split(sentence, maxsplit=1)[-1]
+    if not _NOT_VOTED_RE.search(instead):
+        return instead
     subject = _CONDITION_RE.split(sentence, maxsplit=1)[0]
     return "" if _NOT_VOTED_RE.search(subject) else subject
 
@@ -527,7 +564,7 @@ def _parse_block(block_text: str, voted: frozenset[str] = frozenset()) -> _Parse
                 break
 
     # ── Vote result ───────────────────────────────────────────────────────
-    result_match = _VOTE_RESULT_RE.search(block_text)
+    result_match = _VOTE_RESULT_RE.search(block_text) or _VOTE_TALLY_RE.search(block_text)
     if result_match:
         pb.vote_number = int(result_match.group(1))
         pb.result = _normalize_result(result_match.group(2))
@@ -536,7 +573,15 @@ def _parse_block(block_text: str, voted: frozenset[str] = frozenset()) -> _Parse
     # ("jelikož jsme schválili návrh A", the proposed order) are not its subject
     tail = block_text[: result_match.start()] if result_match else block_text
     consent = result_match is not None and is_withdrawal_vote(tail, result_match.group(0))
-    procedure = consent or bool(_PROCEDURE_RE.search(tail[-_PROCEDURE_TAIL_CHARS:]))
+    question = tail[-_PROCEDURE_TAIL_CHARS:]
+    kind = vote_kind(question)
+    pb.is_objection = kind in ("objection", "challenge") and bool(_OBJECTION_RE.search(question))
+    procedure = (
+        consent
+        or pb.is_objection
+        or (kind == "procedural" and "procedur" in question[-_QUESTION_CHARS:])
+        or bool(_PROCEDURE_RE.search(question))
+    )
     pb.is_final = bool(
         _FINAL_RESOLUTION_RE.search(tail)
         # only in the result: at the start of a block it still comments on the previous vote
@@ -544,6 +589,9 @@ def _parse_block(block_text: str, voted: frozenset[str] = frozenset()) -> _Parse
         or (not procedure and _FINAL_VOTE_RE.search(tail))
     )
     pb.is_procedure = procedure and not pb.is_final
+    if pb.is_objection:
+        pb.is_challenge = False
+        pb.challenged_letter = pb.letter if pb.letter in voted else ""
     if pb.is_final or pb.is_procedure:
         pb.letter, pb.grouped_letters = "", []
     elif not pb.letter and (cm := _COMMITTEE_NAME_RE.search(tail[-_PROCEDURE_TAIL_CHARS * 2 :])):
@@ -631,7 +679,8 @@ def _blocks_to_amendments(blocks: list[_ParseBlock]) -> list[AmendmentVote]:
         )
 
         amendments.append(amendment)
-        last_vote_number = block.vote_number
+        if not block.is_procedure:
+            last_vote_number = block.vote_number
         if block.letter:
             last_letter = block.letter
 
@@ -652,6 +701,19 @@ def _demote_leg_tech(blocks: list[_ParseBlock], unvotable: set[str]) -> None:
     for b in blocks:
         if b.letter and b.mentions_leg_tech and b.letter in own_vote | unvotable:
             b.letter, b.grouped_letters, b.is_leg_tech = "", [], True
+
+
+def _link_repeated_votes(blocks: list[_ParseBlock]) -> None:
+    """Mark the vote repeated after a passed objection, with the challenged letter if it names none.
+
+    Args:
+        blocks: Parsed blocks, mutated in place.
+    """
+    for objection, b in pairwise(blocks):
+        if objection.is_objection and _AFTER_OBJECTION_RE.search(b.text) and not b.is_procedure:
+            b.is_challenge = True
+            if not b.is_final:
+                b.letter = b.letter or objection.challenged_letter
 
 
 def _voted_letters(amendments: list[AmendmentVote]) -> set[str]:
@@ -764,6 +826,8 @@ def parse_steno_amendments(
             continue
         parsed_blocks.append(block)
         voted.update(k for k in [block.letter, *block.grouped_letters] if k)
+
+    _link_repeated_votes(parsed_blocks)
 
     # Count blocks without vote numbers (unmatched)
     unmatched = sum(1 for b in parsed_blocks if b.vote_number is None and not b.is_withdrawal)
