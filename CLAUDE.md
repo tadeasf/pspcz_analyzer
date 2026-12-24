@@ -174,6 +174,7 @@ Background pipeline for third-reading amendment voting analysis. Runs as asyncio
 - **`merger.py`** - `join_readings`: a 3rd reading that spans sittings (8/138) has one entry per sitting; a letter voted on in one is not "not voted" in the other
 - Votes of the item without a steno block (page missing) stay as letterless entries, so letters nobody voted on read "zatím neznáme", not "nehlasovalo se"; votes the chair calls void in the steno (`void_votes`) are left out
 - **`steno_vote_pages.py`** - Finds (binary search over the sitting) the steno pages of votes that `hl_hlasovani` gives to the item but its own page range misses
+- **`services/letter_doubts.py`** - `checked_letters` = `bill_letters` plus `doubt`: the vote question (`vote_steno`, LLM or corrected) names another letter of the bill than the parser, or names a letter that counts as not voted; such letters are "uncertain" on the site and listed on `/admin/quality`
 - **`steno_withdrawals.py`** - Letters withdrawn in the 3rd reading ("zpětvzetí ... H1 a H2") and letter lists with ranges ("B1 až B6")
 - **`submitter_resolver.py`** — Resolves amendment submitter names to MP records, handles name variations
 - **`coalition_service.py`** — Analyzes voting coalitions: which parties voted together per amendment

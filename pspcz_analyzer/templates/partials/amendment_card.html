@@ -16,7 +16,7 @@
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;border-top:1px solid #E3EAF2;padding-top:8px;font-size:14px">
         {{ fate_chip(x.fate) }}
-        {% if x.certainty == "uncertain" %}<span class="lbl">{{ _("pn.uncertain") }}{% if x.steno_url %} <a href="{{ x.steno_url }}" rel="noopener">{{ _("pn.steno") }}</a>{% endif %}</span>{% endif %}
+        {% if x.certainty == "uncertain" %}<span class="lbl">{{ _("pn.uncertain_letters" if x.doubt else "pn.uncertain") }}{% if x.steno_url %} <a href="{{ x.steno_url }}" rel="noopener">{{ _("pn.steno") }}</a>{% endif %}</span>{% endif %}
         {% if x.voted_with %}<span class="lbl">{{ _("pn.voted_with").format(l=x.voted_with|join(", ")) }}</span>{% endif %}
         {% if stances and (x.committee_stance or x.proposer_stance) %}<span>
             {% if x.committee_stance %}{{ _("pn.committee_stance") }}: {{ _("amendments.stance." ~ x.committee_stance) }}{% endif %}

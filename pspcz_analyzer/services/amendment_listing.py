@@ -13,6 +13,7 @@ from pspcz_analyzer.models.amendment_models import BillAmendmentData
 from pspcz_analyzer.models.tisk_models import PeriodData
 from pspcz_analyzer.services.amendment_letters import bill_letters, tally, unassigned_votes
 from pspcz_analyzer.services.law_filters import submitter_kind
+from pspcz_analyzer.services.letter_doubts import checked_letters
 from pspcz_analyzer.services.search_docs import letter_key
 from pspcz_analyzer.services.search_index import search_keys
 from pspcz_analyzer.services.tisk.brief import brief_view
@@ -98,7 +99,7 @@ def _letter_row(
     """Template-friendly dict for one letter.
 
     Args:
-        row: Output row of bill_letters.
+        row: Output row of checked_letters.
         bill: The bill the letter belongs to.
         lang: Language code for the summary.
         women: ``_women`` of the period, for the verb form.
@@ -112,6 +113,7 @@ def _letter_row(
         "letter": row["letter"],
         "fate": row["fate"],
         "certainty": row["certainty"],
+        "doubt": row["doubt"],
         "steno_url": bill.steno_url,
         "side": row["side"],
         "voted_with": row["voted_with"],
@@ -184,7 +186,7 @@ def law_groups(data: PeriodData, lang: str = "cs", include_empty: bool = False) 
         letters = [
             _letter_row(row, bill, lang, women)
             for bill in bills
-            for row in bill_letters(bill, data.coalition_for_bill(bill))
+            for row in checked_letters(bill, data)
         ]
         if not letters and not latest.is_pending and not include_empty:
             continue  # a 3rd reading without any amendment letter

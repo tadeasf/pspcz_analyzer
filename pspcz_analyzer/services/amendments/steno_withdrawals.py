@@ -80,6 +80,12 @@ def split_letters(raw: str) -> list[str]:
     return out
 
 
+def named_letters(text: str) -> list[str]:
+    """Letters a text names: a lone one only after "písmeno", "označený" or "návrh"."""
+    raws = [*_NAMED_RE.findall(text), *_NUMBERED_RE.findall(text)]
+    return [k for raw in raws for k in split_letters(raw)]
+
+
 def is_withdrawal_vote(before_vote: str, result: str) -> bool:
     """Whether a vote is the House's consent to withdrawals, not a vote on an amendment.
 
@@ -104,8 +110,7 @@ def withdrawn_letters(text: str) -> list[str]:
         if reason := _WITHDRAWN_REASON_RE.search(sentence):
             sentence = reason.group(0)
         sentence = _VOTED_NEXT_RE.sub(" ", sentence)
-        raws = [*_NAMED_RE.findall(sentence), *_NUMBERED_RE.findall(sentence)]
-        letters = [k for raw in raws for k in split_letters(raw)]
+        letters = named_letters(sentence)
         if _WITHDRAWAL_WORD_RE.search(sentence):
             # "Návrh D. Stahuji svůj pozměňovací návrh.": the letter is one sentence back
             named = letters or (previous if _FIRST_PERSON_RE.search(sentence) else [])
