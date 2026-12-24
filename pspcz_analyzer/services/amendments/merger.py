@@ -151,6 +151,7 @@ def _pdf_download_and_parse(
 def _pop_numeric_variants(
     steno_by_letter: dict[str, list[AmendmentVote]],
     pdf_letter: str,
+    labels: list[str],
 ) -> list[AmendmentVote]:
     """Pop ALL steno amendments matching numeric variants of a PDF letter.
 
@@ -160,6 +161,7 @@ def _pop_numeric_variants(
     Args:
         steno_by_letter: Mutable dict of steno amendment lists keyed by letter.
         pdf_letter: PDF amendment letter (e.g. "A").
+        labels: The letter's parts in the document, some are lettered ("AA", "AB").
 
     Returns:
         List of matching steno AmendmentVote objects (may be empty).
@@ -168,7 +170,8 @@ def _pop_numeric_variants(
     keys_to_pop = [
         key
         for key in sorted(steno_by_letter.keys())
-        if key.startswith(pdf_letter) and key[len(pdf_letter) :].replace(".", "").isdigit()
+        if key.startswith(pdf_letter)
+        and (key[len(pdf_letter) :].replace(".", "").isdigit() or key in labels)
     ]
     for key in keys_to_pop:
         matches.extend(steno_by_letter.pop(key))
@@ -341,20 +344,29 @@ def join_readings(bills: list[BillAmendmentData]) -> None:
             for k in [a.letter, *a.grouped_with]
             if k
         }
+        # the numbered parts of a letter are known only where some of them were voted on
+        undecided: dict[str, AmendmentVote] = {}
+        for bill in (keep, *entries):
+            for a in bill.amendments:
+                key = a.letter.strip().upper()
+                if not (a.vote_number or a.is_withdrawn or a.is_unvotable):
+                    if not _is_decided(key, decided | undecided.keys()):
+                        undecided[key] = a
         for bill in entries:
             bill.amendments = [
-                a
-                for a in bill.amendments
-                if a.vote_number
-                or a.is_withdrawn
-                or a.is_unvotable
-                or (bill is keep and not _is_decided(a.letter.strip().upper(), decided))
+                a for a in bill.amendments if a.vote_number or a.is_withdrawn or a.is_unvotable
             ]
+        keep.amendments += undecided.values()
 
 
 def _is_decided(letter: str, decided: set[str]) -> bool:
-    """Whether a letter or one of its numbered parts is among the decided ones."""
-    return any(k == letter or k.startswith(letter) and k[len(letter)].isdigit() for k in decided)
+    """Whether a letter or one of its parts ("A1", "AB"; "AA" can be the 27th letter) is decided."""
+    return any(
+        k == letter
+        or k.startswith(letter)
+        and (k[len(letter)].isdigit() or len(k) == 2 and k[1] != letter)
+        for k in decided
+    )
 
 
 def _merge_pdf_and_steno(
@@ -411,7 +423,7 @@ def _merge_pdf_and_steno(
 
             # Try numeric variants: "A" matches steno "A1", "A2", "A3"
             if not steno_matches:
-                steno_matches = _pop_numeric_variants(steno_by_letter, pdf_key)
+                steno_matches = _pop_numeric_variants(steno_by_letter, pdf_key, pdf_amend.labels)
 
             # Also check grouped_with: pull grouped letters into the en-bloc
             # match so they are merged with the PDF text – previously they

@@ -23,7 +23,7 @@ LETTER_LIST = rf"(?-i:{LETTER}(?:(?:,?\s+a\s+|,\s*|\s+nebo\s+|\s+až\s+){LETTER}
 DOTTED_LIST = r"[A-Z]\d+\.\d+(?:(?:,\s*|\s+a\s+|\s+až\s+)[A-Z]\d+\.\d+)*\b(?!\.\d)"
 
 # not "Data agend PS (ke stažení)", which is in the footer of every page
-_WITHDRAWAL_WORD_RE = re.compile(
+WITHDRAWAL_WORD_RE = re.compile(
     r"zpětvzet|\bstah(?:uji|uje)\b|\bstáhl\w*|\bstáhnout\b|(?<!\bke )\bstažen[íaoy]?\b|\b(?:beru|bere|bereme|vz(?:ít|at[aoy]?))\s+zpět",
     re.IGNORECASE,
 )
@@ -31,7 +31,7 @@ _WITHDRAWAL_WORD_RE = re.compile(
 # before the announcement (not "zúžen tím zpětvzetím, o kterém jsme již hlasovali")
 _WITHDRAWAL_VOTE_RE = re.compile(
     r"\bo\s+(?:\w+\s+){0,3}(?:zpětvzet|stažení)|\bpro\s+stažení|"
-    r"\bse\s+(?:stažením|zpětvzetím)|,\s+stažení\s+pozměňovac|\bnávrh\w*,?\s+(?:tedy\s+)?(?:ke|na)\s+stažení",
+    r"\bnavrženo\b[^.]*\bstáhnout\b|\bse\s+(?:stažením|zpětvzetím)|,\s+stažení\s+pozměňovac|\bnávrh\w*,?\s+(?:tedy\s+)?(?:ke|na)\s+stažení",
     re.IGNORECASE,
 )
 _FIRST_PERSON_RE = re.compile(r"\b(?:stahuj[ie]|beru\s+zpět)\b.*pozměňovac", re.IGNORECASE)
@@ -105,13 +105,13 @@ def withdrawn_letters(text: str) -> list[str]:
     previous: list[str] = []
     for sentence in SENTENCE_RE.split(text):
         first, *instead = VOTE_INSTEAD_RE.split(sentence, maxsplit=1)
-        if instead and _WITHDRAWAL_WORD_RE.search(first):
+        if instead and WITHDRAWAL_WORD_RE.search(first):
             sentence = first
         if reason := _WITHDRAWN_REASON_RE.search(sentence):
             sentence = reason.group(0)
         sentence = _VOTED_NEXT_RE.sub(" ", sentence)
         letters = named_letters(sentence)
-        if _WITHDRAWAL_WORD_RE.search(sentence):
+        if WITHDRAWAL_WORD_RE.search(sentence):
             # "Návrh D. Stahuji svůj pozměňovací návrh.": the letter is one sentence back
             named = letters or (previous if _FIRST_PERSON_RE.search(sentence) else [])
             out += [k for k in dict.fromkeys(named) if k not in out]

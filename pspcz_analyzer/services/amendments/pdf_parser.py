@@ -40,6 +40,12 @@ _SUB_AMENDMENT = (
     r"^ *{L}(?:\.\ ?|(?=\d+\.?\s*(?:\(?SD\b|$)))(\d+)(?:\.(?!\d)|(?=\s*\(?SD\b)|(?=\s*$))"
     r"[^\S\n]*(?:\(?SD\s+(\d+)\)?)?\s*"
 )
+# Parts with letters: "A.A. Dohoda o vyživovací povinnosti", "E. A." (the House says "AA")
+_LETTERED_PART = r"^ *{L}\. ?([A-Z])\.(?=\s)"
+# A section with a resolution to go with the bill, not with an amendment
+_RESOLUTION_RE = re.compile(
+    r"\s*(?:\(?SD\s+\d+\)?\s*)?návrh\s+doprovodného\s+usnesení", re.IGNORECASE
+)
 _ROMAN_LABEL_RE = re.compile(rf"^(?= *[A-Z]\.) *{ROMAN_PART}(?=\.?(?:\d+\.?)?\s)", re.MULTILINE)
 _SD_RE = re.compile(r"\(?SD\s*(?:č\.\s*)?(\d+)")
 
@@ -176,14 +182,15 @@ def _parse_sub_amendments(
     Returns:
         List of parsed sub-amendments.
     """
-    matches = list(re.finditer(_SUB_AMENDMENT.format(L=letter), section_text, re.MULTILINE))
+    pattern = _LETTERED_PART if _lettered_parts(letter, section_text) else _SUB_AMENDMENT
+    matches = list(re.finditer(pattern.format(L=letter), section_text, re.MULTILINE))
     if not matches:
         return []
 
     subs: list[PdfSubAmendment] = []
     for i, m in enumerate(matches):
         num = m.group(1)
-        sd = m.group(2) or ""
+        sd = m.group(2) or "" if pattern is _SUB_AMENDMENT else ""
         label = f"{letter}.{num}"
 
         # Text runs from end of this match to start of next match (or end)
@@ -194,6 +201,13 @@ def _parse_sub_amendments(
         subs.append(PdfSubAmendment(label=label, sd_number=sd, text=text))
 
     return subs
+
+
+def _lettered_parts(letter: str, section_text: str) -> list[str]:
+    """Parts of a section numbered by letters: "A.A.", "A.B." -> ["AA", "AB"], else []."""
+    found = re.findall(_LETTERED_PART.format(L=letter), section_text, re.MULTILINE)
+    in_order = found == ALPHABET[: len(found)] and len(found) > 1
+    return [f"{letter}{part}" for part in found] if in_order else []
 
 
 def _labels_and_documents(letter: str, raw_text: str) -> tuple[list[str], dict[str, list[str]]]:
@@ -210,6 +224,8 @@ def _labels_and_documents(letter: str, raw_text: str) -> tuple[list[str], dict[s
     Returns:
         E.g. (["B", "B7", "B8"], {"2067": ["B7"], "2068": ["B8"]}).
     """
+    if lettered := _lettered_parts(letter, raw_text):
+        return [letter, *lettered], {}
     part_re = re.compile(rf" *{letter}\.? ?(\d+(?:\.\d+)?)\.?(?!\S)")
     tokens: list[tuple[int, str, str]] = []  # (line, "part" or "sd", value)
     for i, line in enumerate(raw_text.split("\n")):
@@ -349,6 +365,8 @@ def parse_amendment_pdf(text: str) -> list[PdfAmendment]:
         section_end = headers[i + 1][0] if i + 1 < len(headers) else len(text)
         section_text = text[end:section_end]
         raw_text = text[start:section_end].strip()
+        if _RESOLUTION_RE.match(section_text):
+            continue
         labels, documents = _labels_and_documents(letter, raw_text)
 
         amendments.append(
