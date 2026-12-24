@@ -18,6 +18,7 @@ This module handles:
 
 import re
 import time
+from collections.abc import Collection
 from enum import StrEnum
 from pathlib import Path
 
@@ -34,6 +35,7 @@ from pspcz_analyzer.config import (
 )
 from pspcz_analyzer.fileio import write_text_atomic
 from pspcz_analyzer.services import steno_page_state as page_state
+from pspcz_analyzer.services.amendments.steno_vote_pages import pages_of_missing_votes, votes_on
 from pspcz_analyzer.services.vote_steno_text import normalize_vote_anchors
 
 
@@ -641,12 +643,74 @@ def _download_all_subpages(
     return collected
 
 
+def _sitting_page_range(
+    index_html: str, base_url: str, period: int, schuze: int, cache_dir: Path
+) -> tuple[int, int]:
+    """First and last sub-page number any day page of the sitting links ((0, -1) if none)."""
+    numbers = [
+        int(m.group(1))
+        for page_file in sorted(
+            {m.group(1).split("#")[0] for m in _DAY_PAGE_LINK_RE.finditer(index_html)}
+        )
+        for link in _SUBPAGE_LINK_RE.findall(
+            _download_day_page(base_url, page_file, period, schuze, cache_dir) or ""
+        )
+        if (m := _SUBPAGE_NUM_RE.match(link))
+    ]
+    return (min(numbers), max(numbers) + 1) if numbers else (0, -1)
+
+
+def _with_missing_votes(
+    collected: list[tuple[str, str]],
+    own_votes: Collection[int],
+    index_html: str,
+    base_url: str,
+    period: int,
+    schuze: int,
+    cache_dir: Path,
+) -> list[tuple[str, str]]:
+    """The collected sub-pages plus those with the item's votes they do not contain.
+
+    Args:
+        collected: ``(name, html)`` of the item's own page range.
+        own_votes: Vote numbers that officially belong to the item.
+        index_html: HTML of the session index page.
+        base_url: Base URL for this session's steno pages.
+        period: Electoral period number.
+        schuze: Session number.
+        cache_dir: Base cache directory.
+
+    Returns:
+        ``(name, html)`` in page order.
+    """
+    have = dict(collected)
+    if not set(own_votes) - set[int]().union(*map(votes_on, have.values())):
+        return collected
+    first, last = _sitting_page_range(index_html, base_url, period, schuze, cache_dir)
+
+    def _name(number: int) -> str:
+        return f"s{number:06d}.htm"
+
+    def _page(number: int) -> str:
+        name = _name(number)
+        return have.get(name) or _download_subpage(base_url, name, period, schuze, cache_dir) or ""
+
+    added = pages_of_missing_votes(have.values(), own_votes, first, last, _page)
+    names = _fill_subpage_gaps([*have, *map(_name, added)], STENO_SUBPAGE_GAP_FILL)
+    pages = [
+        (n, have.get(n) or _download_subpage(base_url, n, period, schuze, cache_dir))
+        for n in dict.fromkeys(names)
+    ]
+    return [(n, html) for n, html in pages if html]
+
+
 def find_steno_for_bod(
     period: int,
     schuze: int,
     bod: int,
     cache_dir: Path,
     pages_out: list[str] | None = None,
+    own_votes: Collection[int] = (),
 ) -> tuple[str | None, str, StenoFailure | None]:
     """Find and download steno transcript pages for a specific agenda item.
 
@@ -662,6 +726,8 @@ def find_steno_for_bod(
         bod: Agenda item number.
         cache_dir: Base cache directory.
         pages_out: When given, the names of the sub-pages read are appended to it.
+        own_votes: Vote numbers that officially belong to the item; pages with votes the
+            item's own range does not reach are added.
 
     Returns:
         Tuple of (concatenated transcript HTML or None, first sub-page URL,
@@ -679,9 +745,9 @@ def find_steno_for_bod(
         return None, "", StenoFailure.INDEX_DOWNLOAD_FAILED
 
     all_subpages = _collect_bod_subpages(index_html, base_url, period, schuze, bod, cache_dir)
-    if all_subpages is None:
+    if all_subpages is None and not own_votes:
         return None, "", StenoFailure.BOD_NOT_IN_INDEX
-    if not all_subpages:
+    if not all_subpages and not own_votes:
         logger.debug(
             "[amendment pipeline] No steno sub-pages found for period={} schuze={} bod={}",
             period,
@@ -690,6 +756,7 @@ def find_steno_for_bod(
         )
         return None, "", StenoFailure.NO_SUBPAGES
 
+    all_subpages = all_subpages or []
     if len(all_subpages) > STENO_MAX_SUBPAGES_PER_BOD:
         logger.warning(
             "[amendment pipeline] Bod {} has {} steno sub-pages (period={} schuze={}); "
@@ -712,11 +779,14 @@ def find_steno_for_bod(
 
     # The bod's last votes are often at the top of the page the next bod starts on, and the
     # index links that page to the next bod only. Its votes are told apart by their numbers.
-    following = _following_subpage(all_subpages[-1])
+    following = _following_subpage(all_subpages[-1]) if all_subpages else None
     if following:
         all_subpages = [*all_subpages, following]
 
     collected = _download_all_subpages(base_url, all_subpages, period, schuze, cache_dir)
+    collected = _with_missing_votes(
+        collected, own_votes, index_html, base_url, period, schuze, cache_dir
+    )
     if not collected:
         return None, "", StenoFailure.SUBPAGE_DOWNLOAD_FAILED
     if pages_out is not None:

@@ -7,8 +7,10 @@ a H2, dále F1, F2, F3 a F4" + "Návrh na zpětvzetí pozměňovacích návrhů 
 
 import re
 
+# "B1", "Gg1" (after Z comes Aa)
+LETTER = r"[A-Z](?:[a-z](?=\d))?\d{0,2}"
 # "B1 až B6", "H1 a H2", "F1, F2, F3 a F4"; "I2.9" is a point of a letter, not a letter
-LETTER_LIST = r"(?-i:[A-Z]\d{0,2}(?:(?:,\s*|\s+a\s+|\s+až\s+)[A-Z]\d{0,2})*\b(?!\.\d))"
+LETTER_LIST = rf"(?-i:{LETTER}(?:(?:,\s*|\s+a\s+|\s+až\s+){LETTER})*\b(?!\.\d))"
 
 # not "Data agend PS (ke stažení)", which is in the footer of every page
 _WITHDRAWAL_WORD_RE = re.compile(
@@ -40,7 +42,7 @@ def split_letters(raw: str) -> list[str]:
     """Letters of a list with ranges expanded: "A, B1 až B3" -> A, B1, B2, B3."""
     out: list[str] = []
     for part in re.split(r"\s+a\s+|,\s*", raw.strip()):
-        bounds = re.fullmatch(r"([A-Z])(\d+)\s+až\s+\1(\d+)", part.strip())
+        bounds = re.fullmatch(r"([A-Z][a-z]?)(\d+)\s+až\s+\1(\d+)", part.strip())
         if bounds:
             letter, first, last = bounds.groups()
             out += [f"{letter}{n}" for n in range(int(first), int(last) + 1)]

@@ -54,9 +54,20 @@ _LETTER_RE = re.compile(
 _LETTER_FALLBACK_RE = re.compile(
     r"(?:(?:pozměňovac\w+\s+)?návr[hz]|bod)\w*\s+"
     rf"({LETTER_LIST})"
-    r"(?:(?<=\d)|\s+pan|\s+poslanc|\s+koleg|\s*[,.)]|\s+(?:Stanovisko|předložen|který|jež|jenž))",
+    r"(?:(?<=\d)|\s+pan|\s+posl|\s+koleg|\s*[,.)]|-[a-z]\b|\s+(?:Stanovisko|předložen|který|jež|jenž))",
     re.IGNORECASE,
 )
+
+# "F2, Marian Jurečka", "Přejdeme k D1", "budeme hlasovat A5 pod číslem 1485": a numbered
+# letter without any introducing word, or a lone one after a word that can only introduce
+# it. Only for letters of the amendment document ("dálnice D1" is no letter).
+_BARE_LETTER_RE = re.compile(
+    rf"(?-i:\b(?=[A-Z](?:[a-z]?\d|-[a-z]\b))({LETTER_LIST}))"
+    rf"|\b(?:návrh\w*|návrz\w+|písmen\w+|označen\w+|hlas(?:ov|uj)\w+)\s+({LETTER_LIST})",
+    re.IGNORECASE,
+)
+# the steno's additions: "Bod padesát tři, (návrh) O1, (dokument) 1223"
+_ADDED_WORD_RE = re.compile(r"\((návrh|dokument|bod)\)", re.IGNORECASE)
 
 # Committee (výbor) stance – inline: "Stanovisko výboru je doporučující"
 _COMMITTEE_INLINE_RE = re.compile(
@@ -196,7 +207,8 @@ _COMMITTEE_NAME_RE = re.compile(
 
 # "stal se B2 nehlasovatelný", "B1 a B3 jsou nehlasovatelné", "D2 je tedy tímto nehlasovatelný"
 _UNVOTABLE_RE = re.compile(
-    r"\b([A-Z]\d*(?:(?:,\s*|\s+a\s+)[A-Z]\d*)*)\s+(?:(?:je|jsou|se\s+stal\w*)\s+)?"
+    r"\b([A-Z]\d*(?:(?:,\s*|\s+a\s+)[A-Z]\d*)*)"
+    r"(?:,\s+dokument\s+\d+,)?\s+(?:(?:je|jsou|se\s+stal\w*)\s+)?"
     r"(?:(?:tedy|tím|tímto|proto|již|už|nyní)\s+)*nehlasovateln"
 )
 # "Tímto se stal nehlasovatelným návrh A6"
@@ -204,18 +216,32 @@ _UNVOTABLE_REVERSED_RE = re.compile(
     rf"\bstal\w*\s+(?:se\s+)?nehlasovateln\w+\s+(?:(?:pozměňovací|návrhy?)\s+)+({LETTER_LIST})"
 )
 # "Je tu návrh C9, o něm se nehlasuje"
-_NOT_VOTED_RE = re.compile(r"nehlasovateln|\bnehlasuj|hlasovat\s+nebudeme", re.IGNORECASE)
+_NOT_VOTED_RE = re.compile(
+    r"nehlasovateln|\bnehlasuj|hlasovat\s+nebudeme|nebudeme\s+hlasovat|vypořádán", re.IGNORECASE
+)
 
-# "Návrh B se tímto stává nehlasovatelný, a proto budeme hlasovat již o návrhu C"
+# "Návrh B se tímto stává nehlasovatelný, a proto budeme hlasovat již o návrhu C", "nebudeme
+# hlasovat o I a přecházíme k bodu E6", "… se staly nehlasovatelné, takže jdeme na návrh B1"
 _VOTE_INSTEAD_RE = re.compile(
-    r"\b(?:proto|takže)\s+(?=(?:\w+\s+){0,2}(?:budeme|bychom)\s+(?:\w+\s+)?hlasova)", re.IGNORECASE
+    r"\b(?:proto|takže|a)\s+(?=(?:\w+\s+){0,2}"
+    r"(?:budeme|bychom|můžeme|hlasujeme|jdeme|přejdeme|přecházíme|posouváme)\b)",
+    re.IGNORECASE,
+)
+# "Vzhledem k tomu, že nebyl přijat návrh N, můžeme hlasovat návrh C": N is only the reason
+_REASON_RE = re.compile(
+    r"\b(?:(?:protože|jelikož|vzhledem\s+k\s+tomu,?\s+že)\b[^,.]*?"
+    r"\b(?:přijat|přijali|schválen|schválili|zamítnut|neprošel)\w*"
+    r"|(?:díky\s+)?(?:při|ne|s)*(?:přijetí|schválení)m?\b)[^,.]*,",
+    re.IGNORECASE,
 )
 
 # "Znovu budeme hlasovat o pozměňovacím návrhu D": the repeated vote replaces the first one
 _REPEAT_RE = re.compile(r"\bznovu\s+(?:\w+\s+){0,2}hlas\w+\s+o\b", re.IGNORECASE)
 
 # "Návrh B4, bude-li schválen, je A4 nehlasovatelný": B4 is the subject, A4 is not
-_CONDITION_RE = re.compile(r"\b(?:bude-li|pokud|v\s+případě|jestliže|když)\b", re.IGNORECASE)
+_CONDITION_RE = re.compile(
+    r"\b(?:bude-li|pokud|v\s+případě|jestliže|když|při\s+(?:přijetí|schválení))\b", re.IGNORECASE
+)
 
 # §95 legislative-technical corrections
 _LEG_TECH_RE = re.compile(
@@ -308,7 +334,7 @@ def _clean_html(html: str) -> str:
     text = html_unescape(text)
     text = text.replace("\xa0", " ")
     text = re.sub(r"\s+", " ", text)
-    return text.strip()
+    return _ADDED_WORD_RE.sub(r"\1", text).strip()
 
 
 def _count_votes(text: str) -> int:
@@ -456,17 +482,41 @@ def _normalize_paren_stance(raw: str) -> str | None:
 
 def _without_unvotable(sentence: str) -> str:
     """A sentence without its part on letters that cannot be voted (any more)."""
-    if not _NOT_VOTED_RE.search(sentence):
+    if not (excluded := _NOT_VOTED_RE.search(sentence)):
         return sentence
-    instead = _VOTE_INSTEAD_RE.split(sentence, maxsplit=1)[-1]
-    if not _NOT_VOTED_RE.search(instead):
-        return instead
-    subject = _CONDITION_RE.split(sentence, maxsplit=1)[0]
-    return "" if _NOT_VOTED_RE.search(subject) else subject
+    _, *instead = _VOTE_INSTEAD_RE.split(sentence, maxsplit=1)
+    if instead and (rest := _without_unvotable(instead[0])):
+        return rest
+    condition = _CONDITION_RE.search(sentence)
+    return sentence[: min(condition.start(), excluded.start())] if condition else ""
+
+
+def _votable_text(block_text: str) -> str:
+    """The sentences of a block that can name the subject of its vote."""
+    out: list[str] = []
+    for sentence in SENTENCE_RE.split(block_text):
+        if (
+            out
+            and _NOT_VOTED_RE.search(sentence)
+            and not _CONDITION_RE.search(sentence)
+            and not re.search(rf"\b{LETTER_LIST}", sentence)
+        ):
+            out[-1] = ""  # "Návrh C4 kolegyně Ožanové. Stal se nehlasovatelný."
+        out.append(_REASON_RE.sub(" ", _without_unvotable(sentence)))
+    return " ".join(out)
+
+
+def _is_known(letter: str, known: frozenset[str]) -> bool:
+    """Whether a letter, its numbered parts or its whole is in the amendment document."""
+    base = letter.rstrip("0123456789")
+    return any(k in (letter, base) or k.rstrip("0123456789") == letter for k in known)
 
 
 def _block_letters(
-    block_text: str, withdrawn: list[str], voted: frozenset[str] = frozenset()
+    block_text: str,
+    withdrawn: list[str],
+    voted: frozenset[str] = frozenset(),
+    known: frozenset[str] = frozenset(),
 ) -> tuple[str, list[str]]:
     """The letter (and letters grouped with it) a block's vote is about.
 
@@ -478,27 +528,38 @@ def _block_letters(
         block_text: Text of one block from the steno section.
         withdrawn: Letters the block says were withdrawn.
         voted: Letters of the votes before this block.
+        known: Letters of the amendment document, looked for also without an introducing word.
 
     Returns:
         Tuple of (primary letter or "", grouped letters).
     """
-    votable = " ".join(_without_unvotable(s) for s in SENTENCE_RE.split(block_text))
+    votable = _votable_text(block_text)
+    withdrawn = [*withdrawn, *_unvotable_letters(block_text)]
     named = [
         [k for k in split_letters(m.group(1)) if k not in withdrawn]
         for pattern in (_LETTER_RE, _LETTER_FALLBACK_RE)
         for m in pattern.finditer(votable)
     ]
+    bare = [
+        [k for k in split_letters(m.group(1) or m.group(2)) if k not in withdrawn]
+        for m in _BARE_LETTER_RE.finditer(votable)
+    ]
     named = [letters for letters in named if letters]
-    letters = next((x for x in named if x[0] not in voted), named[0] if named else [""])
+    bare = [letters for letters in bare if letters and _is_known(letters[0], known)]
+    open_letters = (x for x in [*named, *bare] if x[0] not in voted)
+    letters = next(open_letters, named[0] if named else [""])
     return letters[0], letters[1:]
 
 
-def _parse_block(block_text: str, voted: frozenset[str] = frozenset()) -> _ParseBlock:
+def _parse_block(
+    block_text: str, voted: frozenset[str] = frozenset(), known: frozenset[str] = frozenset()
+) -> _ParseBlock:
     """Parse a single text block into a _ParseBlock.
 
     Args:
         block_text: Text of one block from the steno section.
         voted: Letters of the votes before this block.
+        known: Letters of the amendment document.
 
     Returns:
         Parsed block with extracted fields.
@@ -508,11 +569,13 @@ def _parse_block(block_text: str, voted: frozenset[str] = frozenset()) -> _Parse
     pb.is_challenge = bool(_CHALLENGE_RE.search(block_text))
     pb.withdrawn = withdrawn_letters(block_text)
     if repeat := _REPEAT_RE.search(block_text):
-        pb.letter, pb.grouped_letters = _block_letters(block_text[repeat.start() :], pb.withdrawn)
+        pb.letter, pb.grouped_letters = _block_letters(
+            block_text[repeat.start() :], pb.withdrawn, known=known
+        )
         pb.is_repeat = bool(pb.letter)
     if not pb.letter:
         pb.letter, pb.grouped_letters = _block_letters(
-            block_text, pb.withdrawn, frozenset() if pb.is_challenge or repeat else voted
+            block_text, pb.withdrawn, frozenset() if pb.is_challenge or repeat else voted, known
         )
 
     # ── Committee stance ──────────────────────────────────────────────────
@@ -772,6 +835,7 @@ def parse_steno_amendments(
     schuze: int = 0,
     bod: int = 0,
     foreign_votes: frozenset[int] = frozenset(),
+    known_letters: frozenset[str] = frozenset(),
 ) -> tuple[list[AmendmentVote], float, list[str]]:
     """Parse a stenographic record HTML page for amendment votes.
 
@@ -782,6 +846,7 @@ def parse_steno_amendments(
         bod: Agenda item number (for logging).
         foreign_votes: Vote numbers of the sitting that belong to other agenda items.
             Steno pages are shared, so the neighbour's votes and withdrawals are in the text.
+        known_letters: Letters of the bill's amendment document.
 
     Returns:
         Tuple of (amendments, confidence, warnings).
@@ -821,7 +886,7 @@ def parse_steno_amendments(
     parsed_blocks: list[_ParseBlock] = []
     voted: set[str] = set()
     for raw in raw_blocks:
-        block = _parse_block(raw, frozenset(voted))
+        block = _parse_block(raw, frozenset(voted), known_letters)
         if block.vote_number in foreign_votes:
             continue
         parsed_blocks.append(block)

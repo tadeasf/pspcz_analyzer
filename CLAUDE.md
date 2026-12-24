@@ -171,6 +171,7 @@ Background pipeline for third-reading amendment voting analysis. Runs as asyncio
 - **`pdf_parser.py`** — Downloads and parses amendment PDFs, extracts amendment number, proposed changes, justification
 - **`steno_scraper.py`** — Scrapes stenographic record pages from psp.cz for third-reading sessions
 - **`steno_parser.py`** - One block per announced vote -> letter, result, stances; drops votes that `hl_hlasovani` assigns to other agenda items (`foreign_votes`; steno pages are shared by neighbouring items)
+- **`steno_vote_pages.py`** - Finds (binary search over the sitting) the steno pages of votes that `hl_hlasovani` gives to the item but its own page range misses
 - **`steno_withdrawals.py`** - Letters withdrawn in the 3rd reading ("zpětvzetí ... H1 a H2") and letter lists with ranges ("B1 až B6")
 - **`submitter_resolver.py`** — Resolves amendment submitter names to MP records, handles name variations
 - **`coalition_service.py`** — Analyzes voting coalitions: which parties voted together per amendment

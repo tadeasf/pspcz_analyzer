@@ -262,8 +262,15 @@ def _run_parse_stages(
                 )
 
             read = used.setdefault((schuze, bod), [])
+            schuze_votes = period_data.votes.filter(pl.col("schuze") == schuze)
+            schuze_bod_votes = schuze_votes.filter(pl.col("bod") == bod)
             html, steno_url, failure = find_steno_for_bod(
-                period, schuze, bod, cache_dir, pages_out=read
+                period,
+                schuze,
+                bod,
+                cache_dir,
+                pages_out=read,
+                own_votes=schuze_bod_votes.get_column("cislo").to_list(),
             )
             if html is None:
                 if failure is not None:
@@ -281,15 +288,14 @@ def _run_parse_stages(
                 # The tisk pipeline handles raw PDF content separately.
                 continue
 
-            foreign = period_data.votes.filter(
-                (pl.col("schuze") == schuze) & ~pl.col("bod").is_in([0, bod])
-            )
+            foreign = schuze_votes.filter(~pl.col("bod").is_in([0, bod]))
             amendments, confidence, warnings = parse_steno_amendments(
                 html,
                 period=period,
                 schuze=schuze,
                 bod=bod,
                 foreign_votes=frozenset(foreign.get_column("cislo").to_list()),
+                known_letters=frozenset(p.letter.strip() for p in pdf_data.get(ct, [])),
             )
             if not amendments and not pdf_data.get(ct):
                 no_amendments_count += 1
@@ -304,9 +310,6 @@ def _run_parse_stages(
                 continue
 
             # Cross-validate against official vote data
-            schuze_bod_votes = period_data.votes.filter(
-                (pl.col("schuze") == schuze) & (pl.col("bod") == bod)
-            )
             if amendments:
                 amendments, xval_warnings = cross_validate_amendments(
                     amendments, schuze_bod_votes, schuze, bod
