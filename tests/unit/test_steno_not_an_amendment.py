@@ -150,3 +150,12 @@ def test_submitter_without_a_title() -> None:  # 8/696/71
         f"Hlasujeme o pozměňovacím návrhu Věry Adámkové, který zavádí poukaz.{STANCE}"
     )
     assert votes[1].submitter_names == ["Adámkové"]
+
+
+def test_point_left_out_of_a_vote_keeps_the_letter() -> None:  # 8/503/173
+    votes, _ = _parse(
+        "Můžeme hlasovat, za podmínky, že bude zamítnut D 5516. Hlasujeme o návrhu Mihola C 5200. "
+        f"Nebudeme hlasovat u tohoto pozměňovacího návrhu o bodu 2 podbodu 1.{STANCE}",
+        documents={"5516": ["D"], "5200": ["C"]},
+    )
+    assert votes[1].letter == "C"

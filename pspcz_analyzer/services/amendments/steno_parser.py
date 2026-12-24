@@ -886,6 +886,8 @@ def _votable_sentences(block_text: str, voted: frozenset[str] = frozenset()) -> 
             and _NOT_VOTED_RE.search(sentence)
             and not _CONDITION_RE.search(sentence)
             and not re.search(rf"\b{LETTER_LIST}", sentence)
+            # "Nebudeme hlasovat u tohoto návrhu o bodu 2 podbodu 1": only that point (8/503/173)
+            and not re.search(r"\bo\s+bod\w*\s+\d", sentence)
         ):
             out[-1] = ""  # "Návrh C4 kolegyně Ožanové. Stal se nehlasovatelný."
         out.append(_REASON_RE.sub(" ", _without_unvotable(_SKIPPED_RE.sub(" ", sentence), voted)))
