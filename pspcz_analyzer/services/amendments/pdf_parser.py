@@ -346,8 +346,11 @@ def parse_amendment_pdf(text: str) -> list[PdfAmendment]:
     if not text or not text.strip():
         return []
 
-    # "F.II." -> "F.2.", as the steno parser reads it
-    text = _ROMAN_LABEL_RE.sub(lambda m: f"{m[1]}{m[2]}{ROMAN[m[3]]}", text)
+    # "F.II." -> "F.2.", as the steno parser reads it; "A.I." after "A.H." is a letter (8/138)
+    lettered = set(re.findall(r"^ *([A-Z])\. ?H\.(?=\s)", text, re.MULTILINE))
+    text = _ROMAN_LABEL_RE.sub(
+        lambda m: m[0] if m[1] in lettered else f"{m[1]}{m[2]}{ROMAN[m[3]]}", text
+    )
     headers = _letter_headers(text)
 
     # Fallback to alternative format without title prefix

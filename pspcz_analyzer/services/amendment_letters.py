@@ -43,10 +43,15 @@ def names_submitter(name: str, amend: AmendmentVote) -> bool:
     return bool(re.search(rf"\b{re.escape(stem[:-1])}e?{re.escape(stem[-1])}", header))
 
 
+def is_committee_name(name: str) -> bool:
+    """Whether a submitter is a committee ("Hospodářský výbor"), not Marek Výborný."""
+    return bool(re.search(r"\bvýbor\b", name, re.IGNORECASE))
+
+
 def _is_committee(amend: AmendmentVote) -> bool:
     """True when the amendment was submitted by a committee, not by MPs."""
     names = amend.pdf_submitter_names or amend.submitter_names
-    return any("výbor" in n.lower() for n in names)
+    return any(is_committee_name(n) for n in names)
 
 
 def _fate(amend: AmendmentVote, bill_voted: bool, all_assigned: bool, pending: bool = False) -> str:
@@ -54,7 +59,8 @@ def _fate(amend: AmendmentVote, bill_voted: bool, all_assigned: bool, pending: b
 
     Args:
         amend: The amendment entry.
-        bill_voted: True when the final vote of the 3rd reading was found.
+        bill_voted: True when the final vote of the 3rd reading was found, or the reading
+            ended before any vote on an amendment.
         all_assigned: True when every 3rd-reading vote is tied to a letter, so
             a letter without a vote really was not voted on.
         pending: True when the bill's 3rd reading has not been voted yet.
@@ -118,7 +124,7 @@ def bill_letters(bill: BillAmendmentData, coalition: frozenset[str]) -> list[dic
     Returns:
         One dict per letter with keys letter, amend, fate, side, voted_with.
     """
-    bill_voted = bill.final_vote is not None
+    bill_voted = bill.final_vote is not None or _only_procedure(bill)
     unassigned = _unassigned(bill)
     letters: dict[str, dict] = {}
     for amend in bill.amendments:
@@ -149,6 +155,12 @@ def bill_letters(bill: BillAmendmentData, coalition: frozenset[str]) -> list[dic
     return list(letters.values())
 
 
+def _only_procedure(bill: BillAmendmentData) -> bool:
+    """Whether the reading ended before any vote on an amendment (8/359 back to the 2nd reading)."""
+    votes = [a for a in bill.amendments if a.vote_number]
+    return bool(votes) and all(a.is_procedure or a.is_leg_tech for a in votes)
+
+
 def _unassigned(bill: BillAmendmentData) -> list[AmendmentVote]:
     """Votes of the 3rd reading we could not tie to any letter."""
     return [
@@ -170,7 +182,7 @@ def _can_concern(vote: AmendmentVote, amend: AmendmentVote, bill: BillAmendmentD
 
     "Návrh pana poslance Onderky" is on one of Onderka's letters; the others are not in doubt.
     """
-    names = [n for n in vote.submitter_names if "výbor" not in n]
+    names = [n for n in vote.submitter_names if not is_committee_name(n)]
     in_document = names and all(any(names_submitter(n, a) for a in bill.amendments) for n in names)
     return not in_document or any(names_submitter(n, amend) for n in names)
 

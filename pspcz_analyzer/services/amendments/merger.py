@@ -8,12 +8,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from string import ascii_letters
 
 from loguru import logger
 
 from pspcz_analyzer.models.amendment_models import AmendmentVote, BillAmendmentData
 from pspcz_analyzer.models.tisk_models import PeriodData
 from pspcz_analyzer.services.amendment_letters import (
+    is_committee_name,
     names_submitter,
     surname_stem,
     unassigned_votes,
@@ -221,14 +223,14 @@ def _assign_committee_letters(
         pdf_amendments: Letters of the consolidated amendment document.
     """
     loose = steno_by_letter.get("", [])
-    committees = sum("výbor" in " ".join(p.submitter_names).lower() for p in pdf_amendments)
+    committees = sum(any(map(is_committee_name, p.submitter_names)) for p in pdf_amendments)
     for pdf in pdf_amendments:
         key = pdf.letter.strip().upper()
         names = " ".join(pdf.submitter_names).lower()
-        if key in steno_by_letter or "výbor" not in names:
+        if key in steno_by_letter or not any(map(is_committee_name, pdf.submitter_names)):
             continue
         for s in loose:
-            stems = [_committee_stem(n) for n in s.submitter_names if "výbor" in n.lower()]
+            stems = [_committee_stem(n) for n in s.submitter_names if is_committee_name(n)]
             # "pozměňovací návrh výborový" when only one committee has a letter
             said = any(st and st in names or st == "výboro" and committees == 1 for st in stems)
             if s.vote_number and not s.is_procedure and said:
@@ -296,22 +298,62 @@ def _assign_submitter_letters(merged: list[AmendmentVote]) -> None:
         and not (a.letter or a.is_leg_tech or a.is_procedure or a.is_revote)
     ]
     for vote in votes:
-        name = vote.submitter_names[0]
+        # "návrh Mašek, Kořanová" is Kořanová's F9 (8/756)
         opened = [
             a
             for a in merged
-            if not (a.vote_number or a.is_withdrawn or a.is_unvotable) and names_submitter(name, a)
+            if not (a.vote_number or a.is_withdrawn or a.is_unvotable)
+            and any(names_submitter(n, a) for n in vote.submitter_names)
         ]
-        same = [v for v in votes if surname_stem(v.submitter_names[0]) == surname_stem(name)]
+        stem = surname_stem(vote.submitter_names[0])
+        same = [v for v in votes if surname_stem(v.submitter_names[0]) == stem]
         if len(opened) != 1 or len(same) != 1:
             continue
-        pdf = opened[0]
-        vote.letter = pdf.letter
-        vote.match_source = "submitter_name"
-        vote.amendment_text = pdf.amendment_text
-        vote.pdf_submitter_names = pdf.pdf_submitter_names
-        merged.remove(vote)
-        merged[merged.index(pdf)] = vote
+        _take_letter(vote, opened[0], merged)
+
+
+def _correct_letters_by_submitter(merged: list[AmendmentVote]) -> None:
+    """Move a vote on a letter already voted on to the open letter of the MP it names.
+
+    "návrh poslance Bendla označený jako B4" after the vote on Smetana's B4 is Bendl's E4
+    (9/72); "pod písmenem E pana poslance Výborného" after Chvojka's E is his F (8/1116).
+
+    Args:
+        merged: Entries of one bill, mutated in place.
+    """
+    votes = [a for a in merged if a.vote_number and a.letter]
+    seen: set[str] = set()
+    for vote in sorted(votes, key=lambda a: a.vote_number):
+        letter = vote.letter
+        names = [n for n in vote.submitter_names if not is_committee_name(n)]
+        if (
+            names
+            # "A1" said after the vote on the whole A is no letter of the document
+            and (letter in seen or letter[0] in seen and not vote.pdf_submitter_names)
+            and not (vote.grouped_with or any(names_submitter(n, vote) for n in names))
+        ):
+            opened = [
+                a
+                for a in merged
+                if not (a.vote_number or a.is_withdrawn or a.is_unvotable)
+                and any(names_submitter(n, a) for n in names)
+            ]
+            number = letter.lstrip(ascii_letters)
+            same = [a for a in opened if number and a.letter.lstrip(ascii_letters) == number]
+            if len(found := same or opened) == 1:
+                _take_letter(vote, found[0], merged)
+        seen.update([letter, vote.letter, *vote.grouped_with])
+
+
+def _take_letter(vote: AmendmentVote, pdf: AmendmentVote, merged: list[AmendmentVote]) -> None:
+    """Put a steno vote in the place of the document's unvoted letter."""
+    vote.letter = pdf.letter
+    vote.match_source = "submitter_name"
+    vote.amendment_text = pdf.amendment_text
+    vote.pdf_submitter_names = pdf.pdf_submitter_names
+    vote.is_revote, vote.original_vote_number = False, None
+    merged.remove(vote)
+    merged[merged.index(pdf)] = vote
 
 
 def join_readings(bills: list[BillAmendmentData]) -> None:
@@ -420,6 +462,11 @@ def _merge_pdf_and_steno(
             if not steno_matches:
                 steno_matches = _pop_numeric_variants(steno_by_letter, pdf_key, pdf_amend.labels)
 
+                # "F3, B3 a C3 jsou nehlasovatelné", but C is one document without parts (8/910)
+                one_text = pdf_amend.labels == [pdf_key] and len(pdf_amend.documents) == 1
+                if one_text and [a.is_unvotable for a in steno_matches] == [True]:
+                    steno_matches[0].letter = pdf_key
+
             # Also check grouped_with: pull grouped letters into the en-bloc
             # match so they are merged with the PDF text – previously they
             # were popped and silently discarded.
@@ -462,6 +509,7 @@ def _merge_pdf_and_steno(
                 merged.append(steno_leftover)
                 total_steno_only += 1
 
+        _correct_letters_by_submitter(merged)
         _assign_submitter_letters(merged)
         bill.amendments = merged
 
