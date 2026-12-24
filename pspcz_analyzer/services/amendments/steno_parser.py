@@ -371,19 +371,31 @@ _SITTING_MOTION_RE = re.compile(
 # Vote on the objection to a vote ("budeme hlasovat o námitce", "kdo je pro vznesenou
 # námitku"); when it passes, the challenged vote is repeated
 _OBJECTION_RE = re.compile(
-    r"\b(?:o|pro|hlasovat|uplatněním|souhlasí\s+s)\s+(?:\w+\s+){0,2}(?:námit|zpochybnění)|"
+    r"\b(?:o|pro|hlasovat|uplatněním|souhlasí\s+s)\s+(?:\w+\s+){0,2}(?:námit|zpochyb(?:nění|ňování))|"
+    # "hlasovat ohledně toho, zdali zpochybníme hlasování, anebo ne" (9/813), 8/798, 8/1008
+    r"\bzda(?:li)?\s+zpochybníme\s+hlasování|\bnávrh\s+na\s+zpochybnění\s+hlasování\.|"
+    r"\bo\s+nesouladu\s+s\s+elektronickým\s+zápisem\b[^.]*\brozhodneme\b|"
     r"\brozpor\w*\s+mezi\s+úmyslem\s+poslan|\bkdo\s+souhlasí\s+s\s+opakováním\s+hlasování",
     re.IGNORECASE,
 )
+# After the objection was voted on: "Námitka byla přijata, opakujeme hlasování o návrhu H2"
+_PAST_OBJECTION_RE = re.compile(
+    rf"přija|opak|\bznovu\b|pozměňovac|tanovisk|\bnávrh\w*\s+(?-i:{LETTER})\b", re.IGNORECASE
+)
 # "bod 8 hlasovací procedury", "podle schválené procedury" is no vote on the procedure
 _PROCEDURE_STEP_RE = re.compile(
-    r"\b(?:schválen(?:é|á|ou)|schválili|bod\w*(?:\s+(?:č\.\s*|číslo\s+)?\d+\.?)?)\s+"
+    r"\b(?:schválen(?:é|á|ou)|(?<!abychom )schválili|bod\w*(?:\s+(?:č\.\s*|číslo\s+)?\d+\.?)?)\s+"
     r"(?:\w+\s+)?procedur\w*|\bRozumíme\s+(?:\w+\s+){0,2}proceduře|\btu\s+proceduru\s+změnili|proti\s+(?:\w+\s+)?proceduře\?\s+Souhlas\w+",
     re.IGNORECASE,
 )
 _PROCEDURE_WORD_RE = re.compile(r"\bprocedur\w*", re.IGNORECASE)
 _AFTER_OBJECTION_RE = re.compile(
     r"\bznovu\b|\bz?opak|ještě\s+jednou|námitka\s+byla\s+přijata", re.IGNORECASE
+)
+_VOTE_LINK_RE = re.compile(r"odkaz\s+na\s+hlasování\s+(\d+)")
+_STANCE_WORD_RE = re.compile(
+    r"stanovisk|doporuč|souhlas|neutrál|ministr|navrhovatel|předkladatel|kladné|negativn",
+    re.IGNORECASE,
 )
 _PROCEDURE_TAIL_CHARS = 450
 # "omlouvá se Bělica Josef celý jednací den – pracovní důvody, …", read before a vote (9/779)
@@ -401,7 +413,9 @@ _COMMITTEE_NAME_RE = re.compile(
 # "stal se B2 nehlasovatelný", "B1 a B3 jsou nehlasovatelné", "D2 je tedy tímto nehlasovatelný"
 _UNVOTABLE_RE = re.compile(
     r"\b([A-Z]\d*(?:(?:,\s*|\s+a\s+)[A-Z]\d*)*)"
-    r"(?:,\s+dokument\s+\d+,)?\s+(?:(?:je|jsou|se\s+stal\w*)\s+)?"
+    # "návrhy D2 a D1 Olgy Richterové se tím staly nehlasovatelné" (9/729)
+    r"(?:,\s+dokument\s+\d+,|(?:\s+[A-ZČĎŇŘŠŤŽ][^\W\d]+){2}(?=\s+se\s))?"
+    r"\s+(?:(?:je|jsou|se\s+(?:tím\s+)?stal\w*)\s+)?"
     r"(?:(?:tedy|tím|tímto|proto|již|už|nyní|další\s+v\s+pořadí|"
     r"přijetím\s+[A-Z]\d*(?:\s+v\s+\w+\s+podobě)?)\s+)*nehlasovateln"
 )
@@ -443,7 +457,8 @@ _REASON_RE = re.compile(
     r"\b(?:(?:ne)?(?:přijat|přijali|schválen|schválili)|zamítnut|neprošel|stažen)\w*"
     r"|(?:díky\s+)?(?:při|ne|s)*(?:přijetí|schválení)m?\b"
     # "navrhl, aby v případě, že projde návrh A4, už se o jeho návrhu nehlasovalo"
-    r"|v\s+případě,?\s+že\s+projde\b)[^,.]*,",
+    # also at the end: "není možné hlasovat, jelikož jsme schválili B13." (8/911/27)
+    r"|v\s+případě,?\s+že\s+projde\b)[^,.]*(?:,|\.?$)",
     re.IGNORECASE,
 )
 
@@ -496,12 +511,11 @@ _LEG_TECH_RE = re.compile(
 _LEG_TECH_ASKED_RE = re.compile(
     r"\bhlas(?:ova[lt]|ování|uj)\w*\s+(?:(?!smyslu|znění|včetně)\w+\s+){0,4}legislativně[\s-]+technick"
     r"|\bnávrzích\s+legislativně\s+technické\s+povahy\s+hlasovali"
+    # 8/79, 8/696, 9/634
+    r"|\bkdo\s+je\s+pro\s+(?:přijetí\s+)?legislativně[\s-]+technick"
+    r"|\bzačínám\s+legislativně\s+technickou\s+úpravou"
     rf"|\brozhodli\s+o\s+legislativně\s+technické\s+úpravě\s+pozměňovacího\s+návrhu\s+(?-i:{LETTER})",
     re.IGNORECASE,
-)
-
-_LEG_TECH_LETTER_RE = re.compile(
-    rf"legislativně[\s-]+technick\w+\s+\w+\s+pod\s+písmenem\s+({LETTER})\b"
 )
 
 # Submitter name extraction – Pattern A (dominant): letter + genitive name
@@ -557,7 +571,8 @@ _SUBMITTER_NAVRH_RE = re.compile(
 _SUBMITTER_SHORT_RE = re.compile(
     r"\b(?:(?:začneme|což\s+je|skupina\s+poslanců,)\s+koleg\w+\s+|"
     r"návrhu\s+(?:PN\s+)?(?=[A-Z]\S+\s+[A-Z]?\s?\d{4}\b)|"
-    r"návrh\w*\s+(?:pana|paní)\s+)"
+    r"návrh\w*\s+(?:pana|paní)\s+|"
+    r"pozměňovacím\s+návrhu\s+[A-ZČĎŇŘŠŤŽ][^\W\d]+\s+(?=[A-ZČĎŇŘŠŤŽ][^\W\d]+ové\b))"  # 8/696/71
     r"([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]+)"
 )
 # "Pozměňovací návrh Mašek, Kořanová."
@@ -590,6 +605,8 @@ class _ParseBlock:
     mentions_leg_tech: bool = False
     is_procedure: bool = False
     is_objection: bool = False
+    asks_procedure: bool = False
+    asks_stance: bool = False
     challenged_letter: str = ""
     committee_name: str = ""
     grouped_letters: list[str] = field(default_factory=list)
@@ -1170,10 +1187,19 @@ def _parse_block(
     after = " ".join(SENTENCE_RE.split(tail[-consent:])[1:])
     if consent > 1 and _block_letters(after, pb.withdrawn, known=known)[0]:
         consent = 0
+    if consent and pb.letter and not pb.withdrawn:
+        pb.withdrawn = [pb.letter, *pb.grouped_letters]
     question = _EXCUSE_RE.sub(" ", tail)[-_PROCEDURE_TAIL_CHARS:]
     question = _PROCEDURE_STEP_RE.sub(" ", question)
+    # "Čili nebudu zpochybňovat další věci. Budeme hlasovat o variantě 3" (8/2/100)
+    if _NEXT_VARIANT_RE.search(question) and not _AFTER_OBJECTION_RE.search(question):
+        pb.is_challenge = False
     kind = vote_kind(question)
-    pb.is_objection = kind in ("objection", "challenge") and bool(_OBJECTION_RE.search(question))
+    objections = list(_OBJECTION_RE.finditer(question))
+    pb.is_objection = bool(objections) and (
+        kind in ("objection", "challenge")
+        or not _PAST_OBJECTION_RE.search(question[objections[-1].end() :])
+    )
     procedure = (
         bool(consent)
         or pb.is_objection
@@ -1199,6 +1225,8 @@ def _parse_block(
         or (_SITTING_MOTION_RE.search(question) and "tanovisk" not in question)
     )
     pb.is_procedure = (procedure or motion) and not pb.is_final
+    pb.asks_procedure = pb.is_procedure and not pb.is_objection and "procedu" in question.lower()
+    pb.asks_stance = bool(_STANCE_WORD_RE.search(question))
     if pb.is_objection:
         pb.is_challenge = False
         pb.challenged_letter = pb.letter if pb.letter in voted else ""
@@ -1385,23 +1413,6 @@ def _demote_leg_tech(blocks: list[_ParseBlock], unvotable: set[str]) -> None:
             b.letter, b.grouped_letters, b.is_leg_tech = "", [], True
 
 
-def _name_leg_tech_letter(blocks: list[_ParseBlock], known: frozenset[str]) -> None:
-    """The vote on a letter the procedure calls a legislative-technical change.
-
-    "Nejprve legislativně technická změna pod písmenem A" and later only "budeme hlasovat o
-    posunu účinnosti, což je ta legislativně technická změna" (9/750).
-
-    Args:
-        blocks: Parsed blocks of the bill, mutated in place.
-        known: Letters of the amendment document.
-    """
-    voted = {k for b in blocks for k in [b.letter, *b.grouped_letters]}
-    named = {k for b in blocks for k in _LEG_TECH_LETTER_RE.findall(b.text)} & known - voted
-    votes = [b for b in blocks if b.is_leg_tech and b.vote_number and not b.is_procedure]
-    if len(named) == len(votes) == 1:
-        votes[0].letter, votes[0].is_leg_tech = named.pop(), False
-
-
 def _name_by_submitter(blocks: list[_ParseBlock], section: str, known: frozenset[str]) -> None:
     """Votes on "návrh pana poslance Farhana" when the steno says which letter is Farhan's.
 
@@ -1465,18 +1476,39 @@ def _recheck_early_finals(
         blocks[i] = _parse_block(blocks[i].text, voted, known, documents, last_vote=False)
 
 
+def _demote_motions(blocks: list[_ParseBlock]) -> None:
+    """Votes before the one on the procedure are on motions, not on the letters they name.
+
+    "Návrh, aby D1 byl hlasován jako první", "navrhuje se pořadí P2, P3, M1": nobody gives a
+    stance on them, and no amendment is voted on before the procedure is approved.
+
+    Args:
+        blocks: Parsed blocks of the bill, mutated in place.
+    """
+    last = max((i for i, b in enumerate(blocks) if b.asks_procedure), default=0)
+    for b in blocks[:last]:
+        if b.letter and not (b.asks_stance or b.is_challenge or b.is_repeat):
+            b.letter, b.grouped_letters, b.is_procedure = "", [], True
+
+
 def _link_repeated_votes(blocks: list[_ParseBlock]) -> None:
     """Mark the vote repeated after a passed objection, with the challenged letter if it names none.
 
     Args:
         blocks: Parsed blocks, mutated in place.
     """
+    by_number = {b.vote_number: b for b in blocks if b.vote_number}
     for challenged, (objection, b) in zip([None, *blocks], pairwise(blocks), strict=False):
         if objection.is_objection and _AFTER_OBJECTION_RE.search(b.text) and not b.is_procedure:
+            if linked := _VOTE_LINK_RE.findall(objection.text):
+                challenged = by_number.get(int(linked[-1]), challenged)
             b.is_challenge = True
             b.is_final |= bool(challenged and challenged.is_final and not b.letter)
             if not b.is_final:
                 b.letter = b.letter or objection.challenged_letter
+            if not (b.letter or b.is_final) and challenged and not challenged.is_procedure:
+                # "budeme opakovat hlasování o návrhu Radima Fialy" en bloc (8/502/51)
+                b.letter, b.grouped_letters = challenged.letter, [*challenged.grouped_letters]
 
 
 def _voted_letters(amendments: list[AmendmentVote]) -> set[str]:
@@ -1640,6 +1672,7 @@ def parse_steno_amendments(
             letters = [previous.letter, *previous.grouped_letters, *split_letters(fixed.group(1))]
             previous.letter, *previous.grouped_letters = dict.fromkeys(letters)
 
+    _demote_motions(parsed_blocks)
     _link_repeated_votes(parsed_blocks)
 
     # Count blocks without vote numbers (unmatched)
@@ -1668,7 +1701,6 @@ def parse_steno_amendments(
         b.is_procedure |= not b.letter  # a resolution to go with the bill
     unvotable = _unvotable_letters(" ".join(b.text for b in own))
     _demote_leg_tech(parsed_blocks, set(unvotable))
-    _name_leg_tech_letter(own, known_letters)
     _name_only_letter(own, known_letters, own_votes)
     _name_by_submitter(own, section, known_letters)
     amendments = _blocks_to_amendments(parsed_blocks)

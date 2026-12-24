@@ -24,13 +24,14 @@ DOTTED_LIST = r"[A-Z]\d+\.\d+(?:(?:,\s*|\s+a\s+|\s+až\s+)[A-Z]\d+\.\d+)*\b(?!\.
 
 # not "Data agend PS (ke stažení)", which is in the footer of every page
 WITHDRAWAL_WORD_RE = re.compile(
-    r"zpětvzet|\bstah(?:uji|uje)\b|\bstáhl\w*|\bstáhnout\b|(?<!\bke )\bstažen(?:ím|[íaoy])?\b|\b(?:beru|bere|bereme|vz(?:ít|at[aoy]?))\s+zpět",
+    r"zpětvzet|\bstah(?:uji|uje)\b|\bstáhl\w*|\bstáhnout\b|(?<!\bke )\bstažen(?:ím|[íaoy])?\b|\b(?:beru|bere|bereme|vezmeme|vz(?:ít|at[aoy]?))\s+zpět",
     re.IGNORECASE,
 )
 # The vote itself: "hlasovali o těchto zpětvzetích", "O zpětvzetí … musíme hlasovat" just
 # before the announcement (not "zúžen tím zpětvzetím, o kterém jsme již hlasovali")
 _WITHDRAWAL_VOTE_RE = re.compile(
-    r"\bo\s+(?:\w+\s+){0,3}(?:zpětvzet|stažení)|\bpro\s+stažení|"
+    r"\bo\)?\s+(?:\w+\s+){0,3}(?:zpětvzet|stažení)|\bpro\s+(?:potvrzení\s+tohoto\s+)?stažení|"
+    r"\bvezmeme\s+zpět|"
     r"\bhlasování,?\s+(?:(?:bude|je)\s+)?(?:stažení|zpětvzetí)|"
     r"\bnavrženo\b[^.]*\bstáhnout\b|\bse\s+(?:stažením|zpětvzetím)|,\s+stažení\s+pozměňovac|\bnávrh\w*,?\s+(?:tedy\s+)?(?:ke|na)\s+stažení",
     re.IGNORECASE,

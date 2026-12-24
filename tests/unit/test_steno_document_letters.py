@@ -67,14 +67,14 @@ def test_identical_letter_is_only_a_comparison() -> None:  # 8/138/118, 9/894/10
     assert vote.letter == "A1"
 
 
-def test_legislative_technical_letter_from_the_procedure() -> None:  # 9/750/68
+def test_legislative_technical_vote_replaces_a_letter() -> None:  # 9/750/68
     votes = _parse(
         "Nejprve legislativně technická změna pod písmenem A, pak C. Hlasujeme o proceduře.",
         "Hlasujeme o posunu účinnosti, což je ta legislativně technická změna.",
         "Návrh C.",
     )
-    assert [a.letter for a in votes] == ["", "A", "C"]
-    assert not votes[1].is_leg_tech
+    assert [a.letter for a in votes] == ["", "", "C"]
+    assert votes[1].is_leg_tech
 
 
 def test_legislative_technical_vote_before_the_parts() -> None:  # 8/73/74
