@@ -306,6 +306,12 @@ def _run_parse_stages(
                 for number, labels in pdf.documents.items():
                     documents.setdefault(number, []).extend(labels)
             foreign = schuze_votes.filter(~pl.col("bod").is_in([0, bod]))
+            is_void = pl.col("id_hlasovani").is_in(
+                period_data.void_votes.get_column("id_hlasovani")
+            )
+            valid = set(schuze_bod_votes.filter(~is_void).get_column("cislo").to_list())
+            void = set(schuze_bod_votes.filter(is_void).get_column("cislo").to_list())
+            void |= void_votes(html, frozenset(valid))
             amendments, confidence, warnings = parse_steno_amendments(
                 html,
                 period=period,
@@ -314,11 +320,14 @@ def _run_parse_stages(
                 foreign_votes=frozenset(foreign.get_column("cislo").to_list()),
                 known_letters=frozenset(k for p in pdf_data.get(ct, []) for k in p.labels),
                 documents=documents,
+                own_votes=frozenset(valid),
             )
             # votes outside any agenda item are on the sitting's programme or on an objection
             sitting = set(schuze_votes.filter(pl.col("bod") == 0).get_column("cislo").to_list())
             for a in amendments:
-                a.is_procedure |= a.vote_number in sitting and not a.letter and not a.is_final_vote
+                a.is_procedure |= (
+                    a.vote_number in sitting | void and not a.letter and not a.is_final_vote
+                )
             if not amendments and not pdf_data.get(ct):
                 no_amendments_count += 1
                 logger.debug(
@@ -341,14 +350,8 @@ def _run_parse_stages(
             # A vote of the item whose steno page is missing: nobody knows what it was about
             known_votes = {a.vote_number for a in amendments}
             if known_votes:
-                known_votes |= void_votes(html)
-            void = period_data.void_votes.get_column("id_hlasovani")
-            valid = schuze_bod_votes.filter(~pl.col("id_hlasovani").is_in(void))
-            amendments += [
-                AmendmentVote(letter="", vote_number=n)
-                for n in valid.get_column("cislo").sort().to_list()
-                if known_votes and n not in known_votes
-            ]
+                missing = sorted(valid - void - known_votes)
+                amendments += [AmendmentVote(letter="", vote_number=n) for n in missing]
 
             # Separate final vote from amendments
             regular = [a for a in amendments if not a.is_final_vote]

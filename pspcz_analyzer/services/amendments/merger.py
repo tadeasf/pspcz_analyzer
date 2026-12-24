@@ -13,7 +13,11 @@ from loguru import logger
 
 from pspcz_analyzer.models.amendment_models import AmendmentVote, BillAmendmentData
 from pspcz_analyzer.models.tisk_models import PeriodData
-from pspcz_analyzer.services.amendment_letters import unassigned_votes
+from pspcz_analyzer.services.amendment_letters import (
+    names_submitter,
+    surname_stem,
+    unassigned_votes,
+)
 from pspcz_analyzer.services.amendments.pdf_parser import PdfAmendment, parse_amendment_pdf
 from pspcz_analyzer.services.tisk.io import (
     download_subtisk_pdf,
@@ -21,7 +25,6 @@ from pspcz_analyzer.services.tisk.io import (
     scrape_all_subtisk_documents,
 )
 from pspcz_analyzer.services.tisk.io.history_scraper import TiskHistory
-from pspcz_analyzer.utils.text import strip_diacritics
 
 
 def _download_amendment_pdf(
@@ -200,10 +203,6 @@ def _pop_letter(
     return entry
 
 
-# The letter's header names all co-submitters
-_SUBMITTER_HEADER_CHARS = 600
-
-
 def _committee_stem(name: str) -> str:
     """Distinctive word of a committee name: "hospodářského výboru" -> "hospod"."""
     words = name.lower().split()
@@ -222,6 +221,7 @@ def _assign_committee_letters(
         pdf_amendments: Letters of the consolidated amendment document.
     """
     loose = steno_by_letter.get("", [])
+    committees = sum("výbor" in " ".join(p.submitter_names).lower() for p in pdf_amendments)
     for pdf in pdf_amendments:
         key = pdf.letter.strip().upper()
         names = " ".join(pdf.submitter_names).lower()
@@ -229,7 +229,9 @@ def _assign_committee_letters(
             continue
         for s in loose:
             stems = [_committee_stem(n) for n in s.submitter_names if "výbor" in n.lower()]
-            if s.vote_number and not s.is_procedure and any(st and st in names for st in stems):
+            # "pozměňovací návrh výborový" when only one committee has a letter
+            said = any(st and st in names or st == "výboro" and committees == 1 for st in stems)
+            if s.vote_number and not s.is_procedure and said:
                 s.letter = key
                 s.match_source = "committee_name"
                 loose.remove(s)
@@ -255,6 +257,9 @@ def _missing_parts(pdf: PdfAmendment, named: list[AmendmentVote]) -> list[Amendm
     if key in have:
         return []
     parts = dict.fromkeys(s.label.replace(".", "") for s in pdf.sub_amendments)
+    numbered = [k for labels in pdf.documents.values() for k in labels]  # number_by_order
+    if not parts and {k for k in have if k.startswith(key)} <= set(numbered):
+        parts = dict.fromkeys(numbered)
     return [
         _pdf_entry(pdf, part)
         for part in parts
@@ -291,14 +296,13 @@ def _assign_submitter_letters(merged: list[AmendmentVote]) -> None:
         and not (a.letter or a.is_leg_tech or a.is_procedure or a.is_revote)
     ]
     for vote in votes:
-        stem = _surname_stem(vote.submitter_names[0])
+        name = vote.submitter_names[0]
         opened = [
             a
             for a in merged
-            if not (a.vote_number or a.is_withdrawn or a.is_unvotable)
-            and stem in strip_diacritics(a.amendment_text[:_SUBMITTER_HEADER_CHARS])
+            if not (a.vote_number or a.is_withdrawn or a.is_unvotable) and names_submitter(name, a)
         ]
-        same = [v for v in votes if _surname_stem(v.submitter_names[0]) == stem]
+        same = [v for v in votes if surname_stem(v.submitter_names[0]) == surname_stem(name)]
         if len(opened) != 1 or len(same) != 1:
             continue
         pdf = opened[0]
@@ -308,15 +312,6 @@ def _assign_submitter_letters(merged: list[AmendmentVote]) -> None:
         vote.pdf_submitter_names = pdf.pdf_submitter_names
         merged.remove(vote)
         merged[merged.index(pdf)] = vote
-
-
-def _surname_stem(name: str) -> str:
-    """Start of the surname that survives declension: "Kateřiny Stojanové" -> "Stojan".
-
-    Without diacritics: "Staňka" is "Staněk".
-    """
-    surname = strip_diacritics(name.split()[-1])
-    return surname[: max(4, len(surname) - 3)]
 
 
 def join_readings(bills: list[BillAmendmentData]) -> None:

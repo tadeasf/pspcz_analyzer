@@ -8,13 +8,39 @@ votes ("E1 a F2") give one letter each. Votes without a letter are counted
 separately as votes we could not assign.
 """
 
+import re
+
 from pspcz_analyzer.models.amendment_models import AmendmentVote, BillAmendmentData
 from pspcz_analyzer.services.affiliation import amendment_driver
+from pspcz_analyzer.utils.text import strip_diacritics
 
 COMMITTEE = "committee"
 SIDES = ("opposition", "government", "mixed", COMMITTEE, "unknown")
 # "pending" = the bill's 3rd reading has not been voted yet (BillAmendmentData.is_pending)
 FATES = ("accepted", "rejected", "not_voted", "withdrawn", "pending", "unknown")
+
+
+# The letter's header names all co-submitters
+_SUBMITTER_HEADER_CHARS = 600
+
+
+def surname_stem(name: str) -> str:
+    """Start of the surname that survives declension: "Kateřiny Stojanové" -> "Stojan".
+
+    Without diacritics: "Staňka" is "Staněk".
+    """
+    surname = strip_diacritics(name.split()[-1])
+    return surname[: max(4, len(surname) - 3)]
+
+
+def names_submitter(name: str, amend: AmendmentVote) -> bool:
+    """Whether a name said in the steno is among the submitters in a letter's header."""
+    stem = surname_stem(name)
+    # not the rapporteur, who signs the document after its last letter
+    header, *_ = amend.amendment_text[:_SUBMITTER_HEADER_CHARS].partition("V Praze")
+    header = strip_diacritics(header)
+    # "Pávka" is "Pávek"
+    return bool(re.search(rf"\b{re.escape(stem[:-1])}e?{re.escape(stem[-1])}", header))
 
 
 def _is_committee(amend: AmendmentVote) -> bool:
@@ -93,7 +119,7 @@ def bill_letters(bill: BillAmendmentData, coalition: frozenset[str]) -> list[dic
         One dict per letter with keys letter, amend, fate, side, voted_with.
     """
     bill_voted = bill.final_vote is not None
-    all_assigned = unassigned_votes(bill) == 0
+    unassigned = _unassigned(bill)
     letters: dict[str, dict] = {}
     for amend in bill.amendments:
         keys = _letter_keys(amend)
@@ -102,10 +128,12 @@ def bill_letters(bill: BillAmendmentData, coalition: frozenset[str]) -> list[dic
         if amend.is_leg_tech or amend.is_procedure or amend.is_final_vote or not keys:
             continue
         for key in keys:
+            all_assigned = not any(_can_concern(v, amend, bill) for v in unassigned)
             fate = _fate(amend, bill_voted, all_assigned, bill.is_pending)
             # "A1, varianta I" and "A1, varianta II" are two votes on A1: one passed is enough
             if (
                 key in letters
+                and (letters[key]["amend"].vote_number or not amend.vote_number)
                 and not amend.is_revote
                 and not (fate == "accepted" and letters[key]["fate"] == "rejected")
             ):
@@ -121,15 +149,30 @@ def bill_letters(bill: BillAmendmentData, coalition: frozenset[str]) -> list[dic
     return list(letters.values())
 
 
-def unassigned_votes(bill: BillAmendmentData) -> int:
+def _unassigned(bill: BillAmendmentData) -> list[AmendmentVote]:
     """Votes of the 3rd reading we could not tie to any letter."""
-    return sum(
-        1
+    return [
+        a
         for a in bill.amendments
         if a.vote_number
         and not _letter_keys(a)
         and not (a.is_leg_tech or a.is_procedure or a.is_revote)
-    )
+    ]
+
+
+def unassigned_votes(bill: BillAmendmentData) -> int:
+    """Number of votes of the 3rd reading we could not tie to any letter."""
+    return len(_unassigned(bill))
+
+
+def _can_concern(vote: AmendmentVote, amend: AmendmentVote, bill: BillAmendmentData) -> bool:
+    """Whether a vote without a letter can be the vote on this letter.
+
+    "Návrh pana poslance Onderky" is on one of Onderka's letters; the others are not in doubt.
+    """
+    names = [n for n in vote.submitter_names if "výbor" not in n]
+    in_document = names and all(any(names_submitter(n, a) for a in bill.amendments) for n in names)
+    return not in_document or any(names_submitter(n, amend) for n in names)
 
 
 def tally(letters: list[dict]) -> dict:

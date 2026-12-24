@@ -24,13 +24,14 @@ DOTTED_LIST = r"[A-Z]\d+\.\d+(?:(?:,\s*|\s+a\s+|\s+až\s+)[A-Z]\d+\.\d+)*\b(?!\.
 
 # not "Data agend PS (ke stažení)", which is in the footer of every page
 WITHDRAWAL_WORD_RE = re.compile(
-    r"zpětvzet|\bstah(?:uji|uje)\b|\bstáhl\w*|\bstáhnout\b|(?<!\bke )\bstažen[íaoy]?\b|\b(?:beru|bere|bereme|vz(?:ít|at[aoy]?))\s+zpět",
+    r"zpětvzet|\bstah(?:uji|uje)\b|\bstáhl\w*|\bstáhnout\b|(?<!\bke )\bstažen(?:ím|[íaoy])?\b|\b(?:beru|bere|bereme|vz(?:ít|at[aoy]?))\s+zpět",
     re.IGNORECASE,
 )
 # The vote itself: "hlasovali o těchto zpětvzetích", "O zpětvzetí … musíme hlasovat" just
 # before the announcement (not "zúžen tím zpětvzetím, o kterém jsme již hlasovali")
 _WITHDRAWAL_VOTE_RE = re.compile(
     r"\bo\s+(?:\w+\s+){0,3}(?:zpětvzet|stažení)|\bpro\s+stažení|"
+    r"\bhlasování,?\s+(?:(?:bude|je)\s+)?(?:stažení|zpětvzetí)|"
     r"\bnavrženo\b[^.]*\bstáhnout\b|\bse\s+(?:stažením|zpětvzetím)|,\s+stažení\s+pozměňovac|\bnávrh\w*,?\s+(?:tedy\s+)?(?:ke|na)\s+stažení",
     re.IGNORECASE,
 )
@@ -46,11 +47,13 @@ _VOTED_NEXT_RE = re.compile(
 
 # "Návrh B se tímto stává nehlasovatelný, a proto budeme hlasovat již o návrhu C", "C byl
 # stažen, tudíž přecházíme k D", "Jelikož návrh H byl stažen, posouváme se k návrhu D",
-# "Návrh G stáhl pan kolega Kučera, tudíž následuje návrh L", "je staženo, tedy návrh G6"
+# "Návrh G stáhl pan kolega Kučera, tudíž následuje návrh L", "je staženo, tedy návrh G6",
+# "nehlasujeme bod B, ale jsme u bodu 5, což je C2", "J byl stažen, tak tu máme návrh K"
 VOTE_INSTEAD_RE = re.compile(
     r"(?:\b(?:proto|takže|tudíž|čili|a)|,)\s+(?=(?:\w+\s+){0,2}"
     r"(?:budeme|bychom|můžeme|hlasujeme|jdeme|přejdeme|přecházíme|přistupujeme|přistoupíme|"
-    r"posouváme|pustíme|přesuneme|přesouváme|pokračujeme|přikročíme|dostáváme|následuje)\b)|,\s+tedy\s+(?=návrh)",
+    r"posouváme|pustíme|přesuneme|přesouváme|pokračujeme|přikročíme|dostáváme|následuje|"
+    r"posuneme|přicházíme|tu\s+máme|jsme\s+u)\b)|,\s+tedy\s+(?=návrh)",
     re.IGNORECASE,
 )
 
@@ -86,17 +89,22 @@ def named_letters(text: str) -> list[str]:
     return [k for raw in raws for k in split_letters(raw)]
 
 
-def is_withdrawal_vote(before_vote: str, result: str) -> bool:
+def is_withdrawal_vote(before_vote: str, result: str) -> int:
     """Whether a vote is the House's consent to withdrawals, not a vote on an amendment.
 
     Args:
         before_vote: Text of the block up to the vote announcement.
         result: Text from the announcement to the result.
+
+    Returns:
+        How many characters before the announcement the consent is asked for (1 when only the
+        result says so), 0 for another vote.
     """
-    return bool(
-        "zpětvzet" in result.lower()
-        or _WITHDRAWAL_VOTE_RE.search(before_vote[-_VOTE_CONTEXT_CHARS:])
-    )
+    context = before_vote[-_VOTE_CONTEXT_CHARS:]
+    asked = list(_WITHDRAWAL_VOTE_RE.finditer(context))
+    if "zpětvzet" in result.lower():
+        return 1
+    return len(context) - asked[-1].start() if asked else 0
 
 
 def withdrawn_letters(text: str) -> list[str]:
