@@ -195,6 +195,10 @@ def _pop_letter(
     return entry
 
 
+# The letter's header names all co-submitters
+_SUBMITTER_HEADER_CHARS = 600
+
+
 def _committee_stem(name: str) -> str:
     """Distinctive word of a committee name: "hospodářského výboru" -> "hospod"."""
     words = name.lower().split()
@@ -226,6 +230,81 @@ def _assign_committee_letters(
                 loose.remove(s)
                 steno_by_letter[key] = [s]
                 break
+
+
+def _missing_parts(pdf: PdfAmendment, named: list[AmendmentVote]) -> list[AmendmentVote]:
+    """Numbered parts of a letter the steno never names, when it does name others.
+
+    The steno votes on "I2", so "I" is split into numbered amendments and the document's
+    I.1 is one too. A letter voted on as a whole ("B" with points B.1, B.2) has no parts.
+
+    Args:
+        pdf: Letter of the consolidated amendment document.
+        named: Steno entries matched to that letter.
+
+    Returns:
+        One unvoted entry per missing part.
+    """
+    key = pdf.letter.strip().upper()
+    have = {k.strip().upper() for a in named for k in [a.letter, *a.grouped_with]}
+    if key in have:
+        return []
+    parts = dict.fromkeys(s.label.replace(".", "") for s in pdf.sub_amendments)
+    return [_pdf_entry(pdf, part) for part in parts if part not in have]
+
+
+def _pdf_entry(pdf: PdfAmendment, letter: str) -> AmendmentVote:
+    """An unvoted entry (``vote_number=0`` keeps it out of vote-ID resolution)."""
+    return AmendmentVote(
+        letter=letter,
+        vote_number=0,
+        result="",
+        amendment_text=pdf.raw_text,
+        submitter_names=list(pdf.submitter_names),
+        pdf_submitter_names=list(pdf.submitter_names),
+    )
+
+
+def _assign_submitter_letters(merged: list[AmendmentVote]) -> None:
+    """Give a letter-less steno vote the only open letter its named submitter has.
+
+    "návrh pod označením 1 poslankyně Kateřiny Stojanové" (#134) can only be I1 when no
+    other letter Stojanová submitted (also as a co-submitter) is without a vote.
+
+    Args:
+        merged: Entries of one bill, mutated in place.
+    """
+    votes = [
+        a
+        for a in merged
+        if a.vote_number
+        and a.submitter_names
+        and not (a.letter or a.is_leg_tech or a.is_procedure or a.is_revote)
+    ]
+    for vote in votes:
+        stem = _surname_stem(vote.submitter_names[0])
+        opened = [
+            a
+            for a in merged
+            if not (a.vote_number or a.is_withdrawn or a.is_unvotable)
+            and stem in a.amendment_text[:_SUBMITTER_HEADER_CHARS]
+        ]
+        same = [v for v in votes if _surname_stem(v.submitter_names[0]) == stem]
+        if len(opened) != 1 or len(same) != 1:
+            continue
+        pdf = opened[0]
+        vote.letter = pdf.letter
+        vote.match_source = "submitter_name"
+        vote.amendment_text = pdf.amendment_text
+        vote.pdf_submitter_names = pdf.pdf_submitter_names
+        merged.remove(vote)
+        merged[merged.index(pdf)] = vote
+
+
+def _surname_stem(name: str) -> str:
+    """Start of the surname that survives declension: "Kateřiny Stojanové" -> "Stojan"."""
+    surname = name.split()[-1]
+    return surname[: max(4, len(surname) - 3)]
 
 
 def _merge_pdf_and_steno(
@@ -280,6 +359,9 @@ def _merge_pdf_and_steno(
             # Try exact match first
             steno = _pop_letter(steno_by_letter, pdf_key)
             steno_matches: list[AmendmentVote] = [steno] if steno else []
+            # a repeated vote on the letter replaces the first one, so it needs the PDF data too
+            while steno and any(a.is_revote for a in steno_by_letter.get(pdf_key, [])[:1]):
+                steno_matches.append(steno_by_letter[pdf_key].pop(0))
 
             # Try numeric variants: "A" matches steno "A1", "A2", "A3"
             if not steno_matches:
@@ -298,6 +380,8 @@ def _merge_pdf_and_steno(
                         steno_matches.append(grouped_entry)
 
             if steno_matches:
+                missing = _missing_parts(pdf_amend, steno_matches)
+                total_pdf_only += len(missing)
                 # Enrich all matching steno entries with PDF data.
                 # All matches get raw_text – steno "E1" means the entire
                 # letter E section, typically voted en bloc.
@@ -306,22 +390,13 @@ def _merge_pdf_and_steno(
                     steno_item.pdf_submitter_names = list(pdf_amend.submitter_names)
                     if not steno_item.submitter_names and pdf_amend.submitter_names:
                         steno_item.submitter_names = list(pdf_amend.submitter_names)
-                    merged.append(steno_item)
                     total_pdf_matched += 1
+                merged += sorted(steno_matches + missing, key=lambda a: a.letter)
             elif has_steno_votes:
                 # PDF-only: a submitted amendment we couldn't tie to a recorded
                 # vote. Surface it as an unvoted entry (vote_number=0 keeps it out
                 # of vote-ID resolution) so the bill shows its full amendment list.
-                merged.append(
-                    AmendmentVote(
-                        letter=pdf_amend.letter.strip().upper(),
-                        vote_number=0,
-                        result="",
-                        amendment_text=pdf_amend.raw_text,
-                        submitter_names=list(pdf_amend.submitter_names),
-                        pdf_submitter_names=list(pdf_amend.submitter_names),
-                    )
-                )
+                merged.append(_pdf_entry(pdf_amend, pdf_key))
                 total_pdf_only += 1
             else:
                 # No steno votes at all for this bill → don't dump the PDF.
@@ -334,6 +409,7 @@ def _merge_pdf_and_steno(
                 merged.append(steno_leftover)
                 total_steno_only += 1
 
+        _assign_submitter_letters(merged)
         bill.amendments = merged
 
     logger.info(

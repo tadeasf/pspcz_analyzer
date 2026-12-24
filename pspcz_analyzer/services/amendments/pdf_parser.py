@@ -26,9 +26,9 @@ _LETTER_HEADER_RE = re.compile(
     re.MULTILINE,
 )
 
-# Sub-amendment: "A.1. SD 3327" or "A.1." (without SD number for older periods)
+# Sub-amendment: "A.1. SD 3327", "A1. SD 3327" or "A.1." (without SD number for older periods)
 _SUB_AMENDMENT_RE = re.compile(
-    r"^[A-Z]\.(\d+)\.\s*(?:SD\s+(\d+))?\s*",
+    r"^[A-Z](?:\.|(?=\d+\.\s*SD\b))(\d+)\.\s*(?:SD\s+(\d+))?\s*",
     re.MULTILINE,
 )
 
@@ -108,8 +108,9 @@ def _clean_single_name(name: str) -> str:
         Cleaned name string.
     """
     # Drop trailing notes: "Jiří Pospíšil – SD 1273 – PN k usnesení ÚPV",
-    # "Kateřina Stojanová (přihlašuje se k PN ..." (hyphenated names have no spaces).
-    name = re.split(r"\s+[–-]\s+|\s*\(", name)[0]
+    # "Kateřina Stojanová (přihlašuje se k PN ...", "Renata Vesecká SD 1582"
+    # (hyphenated names have no spaces).
+    name = re.split(r"\s+[–-]\s+|\s*\(|\s+SD\s+\d", name)[0]
     name = name.strip().rstrip(",.:;")
     # Remove academic titles
     name = re.sub(

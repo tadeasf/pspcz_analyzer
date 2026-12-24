@@ -51,10 +51,10 @@ def _fate(amend: AmendmentVote, bill_voted: bool, all_assigned: bool, pending: b
 
 
 def _certainty(amend: AmendmentVote, fate: str) -> str:
-    """How sure the fate is (#100): certain, uncertain (vote matched by committee name) or undetermined."""
+    """How sure the fate is (#100): certain, uncertain (vote matched by submitter) or undetermined."""
     if fate == "unknown":
         return "undetermined"
-    if amend.vote_number and amend.match_source == "committee_name":
+    if amend.vote_number and amend.match_source in ("committee_name", "submitter_name"):
         return "uncertain"
     return "certain"
 

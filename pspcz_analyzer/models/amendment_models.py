@@ -31,7 +31,8 @@ class AmendmentVote:
         is_unvotable: True when the steno says the letter became unvotable.
         match_source: How the vote was tied to the letter: "letter" (the steno names it),
             "vote_title" (psp.cz's vote title names it), "committee_name" (only the
-            committee is named; uncertain), "" (no vote).
+            committee is named; uncertain), "submitter_name" (only the submitting MP is
+            named; uncertain), "" (no vote).
         amendment_text: Per-amendment text from PDF (or combined blob for legacy).
         summary: LLM-generated Czech summary.
         summary_en: LLM-generated English summary.

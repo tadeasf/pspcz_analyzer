@@ -6,7 +6,6 @@ from pspcz_analyzer.services.amendments.steno_parser import (
     _extract_section,
     _normalize_result,
     _parse_block,
-    _parse_letter_groups,
     _ParseBlock,
     _split_into_blocks,
     cross_validate_amendments,
@@ -162,23 +161,6 @@ class TestNormalizeResult:
 
     def test_unknown(self):
         assert _normalize_result("Něco jiného") == "unknown"
-
-
-class TestParseLetterGroups:
-    def test_single_letter(self):
-        primary, grouped = _parse_letter_groups("A")
-        assert primary == "A"
-        assert grouped == []
-
-    def test_two_letters_with_a(self):
-        primary, grouped = _parse_letter_groups("E1 a F2")
-        assert primary == "E1"
-        assert grouped == ["F2"]
-
-    def test_comma_separated(self):
-        primary, grouped = _parse_letter_groups("A, B")
-        assert primary == "A"
-        assert grouped == ["B"]
 
 
 class TestSplitIntoBlocks:

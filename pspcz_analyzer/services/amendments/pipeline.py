@@ -281,8 +281,15 @@ def _run_parse_stages(
                 # The tisk pipeline handles raw PDF content separately.
                 continue
 
+            foreign = period_data.votes.filter(
+                (pl.col("schuze") == schuze) & ~pl.col("bod").is_in([0, bod])
+            )
             amendments, confidence, warnings = parse_steno_amendments(
-                html, period=period, schuze=schuze, bod=bod
+                html,
+                period=period,
+                schuze=schuze,
+                bod=bod,
+                foreign_votes=frozenset(foreign.get_column("cislo").to_list()),
             )
             if not amendments and not pdf_data.get(ct):
                 no_amendments_count += 1
@@ -308,7 +315,8 @@ def _run_parse_stages(
 
             # Separate final vote from amendments
             regular = [a for a in amendments if not a.is_final_vote]
-            final = next((a for a in amendments if a.is_final_vote), None)
+            # the last one: a challenged final vote is repeated
+            final = next((a for a in reversed(amendments) if a.is_final_vote), None)
 
             bill = BillAmendmentData(
                 period=period,
