@@ -170,7 +170,8 @@ Background pipeline for third-reading amendment voting analysis. Runs as asyncio
 - **`pipeline.py`** — Orchestrator: identify → download PDFs → scrape steno → merge → resolve votes → resolve submitters → summarize → cache
 - **`pdf_parser.py`** — Downloads and parses amendment PDFs, extracts amendment number, proposed changes, justification
 - **`steno_scraper.py`** — Scrapes stenographic record pages from psp.cz for third-reading sessions
-- **`steno_parser.py`** — Parses steno HTML into structured data: speakers, speech text, amendment references
+- **`steno_parser.py`** - One block per announced vote -> letter, result, stances; drops votes that `hl_hlasovani` assigns to other agenda items (`foreign_votes`; steno pages are shared by neighbouring items)
+- **`steno_withdrawals.py`** - Letters withdrawn in the 3rd reading ("zpětvzetí ... H1 a H2") and letter lists with ranges ("B1 až B6")
 - **`submitter_resolver.py`** — Resolves amendment submitter names to MP records, handles name variations
 - **`coalition_service.py`** — Analyzes voting coalitions: which parties voted together per amendment
 - **`cache_manager.py`** — Loads/saves amendment pipeline outputs as Parquet and JSON files

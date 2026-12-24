@@ -41,9 +41,18 @@ def pdf_url(bill: BillAmendmentData) -> str:
 
 
 def _sd_numbers(letter: str, text: str) -> list[str]:
-    """Sněmovní dokument numbers of a letter ("B1. SD 1731"), else all in its section."""
+    """Sněmovní dokument numbers of a letter ("B1. SD 1731"), else all in its section.
+
+    None for a numbered part without its own ("F5") when the other parts have theirs.
+    """
     head = re.sub(r"^([A-Z])(\d+)$", r"\1\\.?\2", re.escape(letter))  # "G2" also as "G.2"
     own = re.findall(rf"^{head}\.?\s*SD\s*(\d+)", text, re.MULTILINE)
+    if (
+        not own
+        and letter[1:].isdigit()
+        and re.search(r"^[A-Z]\.?\d+\.?\s*SD\s", text, re.MULTILINE)
+    ):
+        return []
     return own or list(dict.fromkeys(re.findall(r"\bSD\s*(\d+)", text)))
 
 

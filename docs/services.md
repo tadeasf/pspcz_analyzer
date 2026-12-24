@@ -376,7 +376,14 @@ Sub-pages are fetched through `_download_subpage_tracked`, shared with the vote 
 
 ### Steno Parser (`services/amendments/steno_parser.py`)
 
-Parses scraped steno HTML into structured data: speaker names, speech text, amendment references, and voting contexts.
+Splits the voting part into one block per announced vote ("Hlasování číslo N ... Návrh byl přijat") and finds the letter each block is about. Rules learned on real sittings (#134):
+
+- Steno pages are shared by neighbouring agenda items, so votes that `hl_hlasovani` assigns to another item (`foreign_votes`) are dropped. The page after the item's last one is read too, because the final vote is often there.
+- Letters are capitals only ("písmenem E, předkladatel" is E, not E and P). Letters in "je nehlasovatelný" sentences, withdrawn letters and letters already voted on are not the subject of the vote.
+- The final vote is recognised by its resolution ("vyslovuje souhlas s ... návrhem zákona"); reading out the procedure also ends with "návrh zákona jako celek".
+- Withdrawals (`services/amendments/steno_withdrawals.py`) are read from the sentences that announce them ("zpětvzetí ... pod písmeny H1 a H2") and only for letters nobody voted on. The vote on withdrawals itself is not a vote on an amendment.
+
+`merger.py` then adds the numbered parts the steno never names (I1 when I2 was voted on) and gives a vote without a letter to the only open letter of the MP the rapporteur named (`match_source = "submitter_name"`, shown as uncertain).
 
 ### Submitter Resolver (`services/amendments/submitter_resolver.py`)
 

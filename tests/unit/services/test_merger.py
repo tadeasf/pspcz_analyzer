@@ -73,6 +73,18 @@ class TestMergePdfAndSteno:
         assert by_vote[51].amendment_text == "text A"
         assert by_vote[54].amendment_text == ""
 
+    def test_repeated_vote_gets_the_pdf_data(self):
+        bill = _bill(
+            [
+                AmendmentVote(letter="A", vote_number=51, result="accepted"),
+                AmendmentVote(letter="A", vote_number=54, result="rejected", is_revote=True),
+            ]
+        )
+        pdf = {82: [PdfAmendment(letter="A", raw_text="text A", submitter_names=["Jan Novák"])]}
+        _merge_pdf_and_steno([bill], pdf)
+        assert [a.vote_number for a in bill.amendments] == [51, 54]
+        assert all(a.pdf_submitter_names == ["Jan Novák"] for a in bill.amendments)
+
     def test_grouped_with_entries_merged_not_dropped(self):
         # grouped_with entries were previously popped and silently discarded;
         # they must be merged with the en-bloc PDF text instead.

@@ -538,6 +538,12 @@ def _fill_subpage_gaps(subpages: list[str], max_gap: int) -> list[str]:
     return [*unparsed, *result]
 
 
+def _following_subpage(name: str) -> str | None:
+    """Name of the next transcript sub-page ("s037635.htm" -> "s037636.htm")."""
+    m = _SUBPAGE_NUM_RE.match(name)
+    return f"s{int(m.group(1)) + 1:0{len(m.group(1))}d}.htm" if m else None
+
+
 def _collect_bod_subpages(
     index_html: str,
     base_url: str,
@@ -703,6 +709,12 @@ def find_steno_for_bod(
         schuze,
         bod,
     )
+
+    # The bod's last votes are often at the top of the page the next bod starts on, and the
+    # index links that page to the next bod only. Its votes are told apart by their numbers.
+    following = _following_subpage(all_subpages[-1])
+    if following:
+        all_subpages = [*all_subpages, following]
 
     collected = _download_all_subpages(base_url, all_subpages, period, schuze, cache_dir)
     if not collected:
