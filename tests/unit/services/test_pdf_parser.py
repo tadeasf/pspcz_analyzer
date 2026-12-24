@@ -97,3 +97,41 @@ def test_notes_after_the_name_are_dropped() -> None:
     assert _parse_submitter_names("Kateřina Stojanová (přihlašuje se k PN") == [
         "Kateřina Stojanová"
     ]
+
+
+def test_documents_and_bare_headers():
+    text = (
+        "A. \nPoslankyně Jana Nová \nA1. SD 1363 \ntext \n"  # tisk 198
+        "B. \nAleš Juchelka \nSD 2067 \nB7. \ntext \nSD 2068 \nB8. \ntext \n"  # tisk 174
+        "C. Poslanec Jan Bureš \nC.1 \n(SD 1306) \ntext \n"  # tisk 67
+        "I. \nV čl. I se za bod 7 vkládá nový bod 8, který zní: \n"
+        "D. Poslanec Radek Koten – SD 475 \ntext \n"
+    )
+    parsed = parse_amendment_pdf(text)
+    assert [p.letter for p in parsed] == ["A", "B", "C", "D"]
+    assert parsed[1].submitter_names == ["Aleš Juchelka"]
+    assert parsed[1].labels == ["B", "B7", "B8"]
+    assert {n: k for p in parsed for n, k in p.documents.items()} == {
+        "1363": ["A1"],
+        "2067": ["B7"],
+        "2068": ["B8"],
+        "1306": ["C1"],
+        "475": ["D"],
+    }
+
+
+def test_odd_headers_and_roman_parts():
+    text = (
+        " A \nPoslanec Jiří Havránek \n(SD 3149)k usnesení \n"  # period 9, tisk 488
+        "B \n|Poslanec Julius Špičák \n(SD 3117) k usnesení \n"
+        "C. Poslanec Marek Benda \nC.I. \nSD 1629 \ntext \nC.II. \nSD 2071 \n"  # period 8, tisk 72
+    )
+    parsed = parse_amendment_pdf(text)
+    assert [p.letter for p in parsed] == ["A", "B", "C"]
+    assert parsed[2].labels == ["C", "C1", "C2"]
+    assert parsed[2].documents == {"1629": ["C1"], "2071": ["C2"]}
+
+
+def test_restarted_numbering_counts_on():  # period 9, tisk 696
+    text = "".join(f"{k}. Poslanec Jan Novák \ntext \n" for k in "ABJKJK")
+    assert [p.letter for p in parse_amendment_pdf(text)] == list("ABCDEF")

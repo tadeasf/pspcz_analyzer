@@ -2,6 +2,7 @@
 
 from pspcz_analyzer.models.tisk_models import PeriodData
 from pspcz_analyzer.services.amendment_letters import bill_letters, unassigned_votes
+from pspcz_analyzer.services.letter_doubts import checked_letters
 
 
 def _bill_rows(data: PeriodData) -> list[dict]:
@@ -58,14 +59,17 @@ def _open_votes(data: PeriodData) -> list[dict]:
 
 
 def _open_letters(data: PeriodData) -> list[dict]:
-    """Amendment letters whose fate is uncertain or undetermined (#100)."""
+    """Amendment letters whose fate is uncertain or undetermined (#100).
+
+    ``doubt`` holds the vote whose question names another letter than the parser.
+    """
     out = []
     for (schuze, bod), bill in sorted(data.amendment_data.items()):
-        for x in bill_letters(bill, data.coalition_for_bill(bill)):
+        for x in checked_letters(bill, data):
             if x["certainty"] != "certain":
                 out.append(
                     {"schuze": schuze, "bod": bod, "ct": bill.ct, "letter": x["letter"]}
-                    | {"certainty": x["certainty"], "fate": x["fate"]}
+                    | {"certainty": x["certainty"], "fate": x["fate"], "doubt": x["doubt"]}
                 )
     return out
 

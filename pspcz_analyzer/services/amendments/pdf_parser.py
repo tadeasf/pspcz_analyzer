@@ -11,30 +11,47 @@ This parser extracts letter designations, submitter names (in nominative case),
 and per-sub-amendment text from extracted PDF text.
 """
 
+import itertools
 import re
 from dataclasses import dataclass, field
 
 from loguru import logger
 
+from pspcz_analyzer.services.amendments.steno_withdrawals import (
+    ALPHABET,
+    LETTER_BASE,
+    ROMAN,
+    ROMAN_PART,
+)
+
 # Top-level letter header: "A. Poslanec Jan Novák" or "B. Poslankyně Jana Nová".
 # "Poslanci" covers the masculine plural; "Poslankyně" is identical in the
 # feminine singular and plural, so it covers both.
 _LETTER_HEADER_RE = re.compile(
-    r"^([A-Z])\.?\s+"
+    rf"^ *({LETTER_BASE})\.?\s+\|?"
     r"(Poslanec|Poslankyně|Poslanci)\s+"
     r"(.+?)$",
     re.MULTILINE,
 )
 
-# Sub-amendment: "A.1. SD 3327", "A1. SD 3327" or "A.1." (without SD number for older periods)
-_SUB_AMENDMENT_RE = re.compile(
-    r"^[A-Z](?:\.|(?=\d+\.\s*SD\b))(\d+)\.\s*(?:SD\s+(\d+))?\s*",
-    re.MULTILINE,
+# Sub-amendment of the letter L: "A.1. SD 3327", "A1. SD 3327", "Aa.1 (SD 1236)", "A.1."
+# (without SD number for older periods) or "B1." alone on its line
+_SUB_AMENDMENT = (
+    r"^ *{L}(?:\.\ ?|(?=\d+\.?\s*(?:\(?SD\b|$)))(\d+)(?:\.(?!\d)|(?=\s*\(?SD\b)|(?=\s*$))"
+    r"[^\S\n]*(?:\(?SD\s+(\d+)\)?)?\s*"
 )
+# Parts with letters: "A.A. Dohoda o vyživovací povinnosti", "E. A." (the House says "AA")
+_LETTERED_PART = r"^ *{L}\. ?([A-Z])\.(?=\s)"
+# A section with a resolution to go with the bill, not with an amendment
+_RESOLUTION_RE = re.compile(
+    r"\s*(?:\(?SD\s+\d+\)?\s*)?návrh\s+doprovodného\s+usnesení", re.IGNORECASE
+)
+_ROMAN_LABEL_RE = re.compile(rf"^(?= *[A-Z]\.) *{ROMAN_PART}(?=\.?(?:\d+\.?)?\s)", re.MULTILINE)
+_SD_RE = re.compile(r"\(?SD\s*(?:č\.\s*)?(\d+)")
 
-# Alternative header format: "A. Jan Novák" (no title prefix)
+# Header without the title: "A. Jan Novák", "B." / "Aleš Juchelka"
 _LETTER_HEADER_ALT_RE = re.compile(
-    r"^([A-Z])\.?\s+"
+    rf"^({LETTER_BASE})\.?\s+"
     r"([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]+(?:\s+[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][a-záčďéěíňóřšťúůýž]+)+)"
     r"\s*$",
     re.MULTILINE,
@@ -83,6 +100,9 @@ class PdfAmendment:
         submitter_titles: Title prefixes ("Poslanec" / "Poslankyně" / etc.).
         sub_amendments: List of numbered sub-amendments.
         raw_text: Full text block for this letter section.
+        labels: The letter and its numbered parts ("B", "B1", "B4.2").
+        documents: Sněmovní dokument number -> the letter or numbered parts it became
+            ("2068" -> ["B8"]).
     """
 
     letter: str
@@ -90,6 +110,8 @@ class PdfAmendment:
     submitter_titles: list[str] = field(default_factory=list)
     sub_amendments: list[PdfSubAmendment] = field(default_factory=list)
     raw_text: str = ""
+    labels: list[str] = field(default_factory=list)
+    documents: dict[str, list[str]] = field(default_factory=dict)
 
 
 _MULTI_SUBMITTER_SPLIT_RE = re.compile(
@@ -160,14 +182,15 @@ def _parse_sub_amendments(
     Returns:
         List of parsed sub-amendments.
     """
-    matches = list(_SUB_AMENDMENT_RE.finditer(section_text))
+    pattern = _LETTERED_PART if _lettered_parts(letter, section_text) else _SUB_AMENDMENT
+    matches = list(re.finditer(pattern.format(L=letter), section_text, re.MULTILINE))
     if not matches:
         return []
 
     subs: list[PdfSubAmendment] = []
     for i, m in enumerate(matches):
         num = m.group(1)
-        sd = m.group(2) or ""
+        sd = m.group(2) or "" if pattern is _SUB_AMENDMENT else ""
         label = f"{letter}.{num}"
 
         # Text runs from end of this match to start of next match (or end)
@@ -178,6 +201,70 @@ def _parse_sub_amendments(
         subs.append(PdfSubAmendment(label=label, sd_number=sd, text=text))
 
     return subs
+
+
+def _lettered_parts(letter: str, section_text: str) -> list[str]:
+    """Parts of a section numbered by letters: "A.A.", "A.B." -> ["AA", "AB"], else []."""
+    found = re.findall(_LETTERED_PART.format(L=letter), section_text, re.MULTILINE)
+    in_order = found == ALPHABET[: len(found)] and len(found) > 1
+    return [f"{letter}{part}" for part in found] if in_order else []
+
+
+def _labels_and_documents(letter: str, raw_text: str) -> tuple[list[str], dict[str, list[str]]]:
+    """Numbered parts of a section and the part each sněmovní dokument became.
+
+    The number is on the line of the part's label ("B1. SD 1487", "B.1. - SD 1488"), below it ("D.1" /
+    "(SD 1306)") or above the parts it holds ("SD 2068" / "B8."). A letter without parts
+    has it below its header.
+
+    Args:
+        letter: The letter designation (e.g. "B").
+        raw_text: Text of the letter's section with its header.
+
+    Returns:
+        E.g. (["B", "B7", "B8"], {"2067": ["B7"], "2068": ["B8"]}).
+    """
+    if lettered := _lettered_parts(letter, raw_text):
+        return [letter, *lettered], {}
+    # also "B7.V části druhé", "C.3.(SD 3114)" without a space
+    part_re = re.compile(rf" *{letter}\.? ?(\d+(?:\.\d+)?)(?:\.(?=[^\W\d]|\()|\.?(?!\S))")
+    tokens: list[tuple[int, str, str]] = []  # (line, "part" or "sd", value)
+    for i, line in enumerate(raw_text.split("\n")):
+        part = part_re.match(line)
+        if part:
+            tokens.append((i, "part", f"{letter}{part.group(1)}"))
+        rest = line[part.end() if part else 0 :]
+        # the header line names it after the submitter: "B. Poslanec Radek Koten – SD 475"
+        if sd := (_SD_RE.search(rest) if i == 0 else _SD_RE.match(rest.strip(" -–"))):
+            tokens.append((i, "sd", sd.group(1)))
+
+    documents: dict[str, list[str]] = {}
+    number_first = bool(tokens) and tokens[0][1] == "sd"
+    for n, (i, kind, value) in enumerate(tokens):
+        if kind != "sd":
+            continue
+        before = tokens[n - 1] if n else None
+        if before and before[1] == "part" and (before[0] == i or not number_first):
+            parts = [before[2]]
+        else:
+            held = itertools.takewhile(lambda t: t[1] == "part", tokens[n + 1 :])
+            parts = [t[2] for t in held] if number_first else []
+        documents.setdefault(value, parts or [letter])
+    labels = [letter, *(value for _, kind, value in tokens if kind == "part")]
+    return list(dict.fromkeys(labels)), documents
+
+
+def number_by_order(pdf: PdfAmendment) -> None:
+    """Number the parts of a letter whose document only lists their sněmovní dokumenty.
+
+    "G." / "SD 5685" / "SD 5686" becomes G1, G2 when the House votes on "G3" (8/866).
+
+    Args:
+        pdf: Letter of the consolidated amendment document, mutated in place.
+    """
+    if len(pdf.documents) > 1 and len(pdf.labels) == 1:
+        pdf.documents = {n: [f"{pdf.letter}{i}"] for i, n in enumerate(pdf.documents, start=1)}
+        pdf.labels += [part for parts in pdf.documents.values() for part in parts]
 
 
 def _committee_name(header: str) -> str:
@@ -221,7 +308,27 @@ def _letter_headers(text: str) -> list[tuple[int, int, str, list[str], str]]:
         (m.start(), m.end(), m.group(1), [_committee_name(m.group(2))], "Výbor")
         for m in _COMMITTEE_HEADER_RE.finditer(text)
     ]
-    return sorted(headers)
+    # Without a title anything can look like a header, so only a missing letter in its place
+    # of the alphabet counts
+    starts = {_order(h[2]): h[0] for h in headers}
+    for m in _LETTER_HEADER_ALT_RE.finditer(text) if headers else ():
+        key = _order(m.group(1))
+        if key not in starts and all((k < key) == (at < m.start()) for k, at in starts.items()):
+            starts[key] = m.start()
+            headers.append((m.start(), m.end(), m.group(1), _parse_submitter_names(m.group(2)), ""))
+    headers.sort()
+    if len({h[2] for h in headers}) < len(headers):
+        # the numbering restarted in the PDF ("… E, J, K, L, J, K, L"), the House counts on
+        headers = [
+            (start, end, letter, names, title)
+            for (start, end, _, names, title), letter in zip(headers, ALPHABET, strict=False)
+        ]
+    return headers
+
+
+def _order(letter: str) -> tuple[int, str]:
+    """Sort key of letters: A to Z, then Aa, Bb …"""
+    return len(letter), letter
 
 
 def parse_amendment_pdf(text: str) -> list[PdfAmendment]:
@@ -240,6 +347,11 @@ def parse_amendment_pdf(text: str) -> list[PdfAmendment]:
     if not text or not text.strip():
         return []
 
+    # "F.II." -> "F.2.", as the steno parser reads it; "A.I." after "A.H." is a letter (8/138)
+    lettered = set(re.findall(r"^ *([A-Z])\. ?H\.(?=\s)", text, re.MULTILINE))
+    text = _ROMAN_LABEL_RE.sub(
+        lambda m: m[0] if m[1] in lettered else f"{m[1]}{m[2]}{ROMAN[m[3]]}", text
+    )
     headers = _letter_headers(text)
 
     # Fallback to alternative format without title prefix
@@ -257,6 +369,9 @@ def parse_amendment_pdf(text: str) -> list[PdfAmendment]:
         section_end = headers[i + 1][0] if i + 1 < len(headers) else len(text)
         section_text = text[end:section_end]
         raw_text = text[start:section_end].strip()
+        if _RESOLUTION_RE.match(section_text):
+            continue
+        labels, documents = _labels_and_documents(letter, raw_text)
 
         amendments.append(
             PdfAmendment(
@@ -265,6 +380,8 @@ def parse_amendment_pdf(text: str) -> list[PdfAmendment]:
                 submitter_titles=[title],
                 sub_amendments=_parse_sub_amendments(letter, section_text),
                 raw_text=raw_text,
+                labels=labels,
+                documents=documents,
             )
         )
 
@@ -301,6 +418,7 @@ def _parse_with_alt_headers(
         raw_text = text[m.start() : section_end].strip()
 
         sub_amendments = _parse_sub_amendments(letter, section_text)
+        labels, documents = _labels_and_documents(letter, raw_text)
 
         amendments.append(
             PdfAmendment(
@@ -308,6 +426,8 @@ def _parse_with_alt_headers(
                 submitter_names=names,
                 sub_amendments=sub_amendments,
                 raw_text=raw_text,
+                labels=labels,
+                documents=documents,
             )
         )
 

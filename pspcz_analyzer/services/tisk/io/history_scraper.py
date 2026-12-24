@@ -32,9 +32,9 @@ from pspcz_analyzer.services.tisk.io.history_stages import (
 # Bump whenever parsing changes what is stored. Cached histories with a lower
 # version (0 = written before versioning) are re-scraped, terminal or not, so
 # stale statuses and law numbers never stay frozen in the cache.
-HISTORY_PARSER_VERSION = (
-    3  # 2: President delivery and signature are two stages (#89); 3: submitted to Senate (#87)
-)
+# 2: President delivery and signature are two stages (#89); 3: submitted to Senate (#87);
+# 4: the last amendment document of a bill, not the first (#134)
+HISTORY_PARSER_VERSION = 4
 
 
 @dataclass
@@ -150,11 +150,9 @@ def _extract_amendment_tisk_reference(
         (ct1, idd) tuple. ct1 is the sub-tisk number, idd is None initially
         (resolved later via scraping).
     """
-    m = _AMENDMENT_TISK_RE.search(page_text)
-    if not m:
-        return None, None
-    ct1 = int(m.group(2))
-    return ct1, None
+    # the last one: a repeated 2nd reading and a revoked document bring a new one with new letters
+    found = _AMENDMENT_TISK_RE.findall(page_text)
+    return (int(found[-1][1]), None) if found else (None, None)
 
 
 def _resolve_amendment_tisk_idd(

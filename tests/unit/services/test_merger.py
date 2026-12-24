@@ -57,9 +57,8 @@ class TestMergePdfAndSteno:
         _merge_pdf_and_steno([bill], pdf)
         assert sorted(a.vote_number for a in bill.amendments) == [46, 47, 54]
 
-    def test_duplicate_letters_first_matched_second_kept(self):
-        # Same letter twice (e.g. a revote): the PDF match consumes the first,
-        # the second survives as a steno-only leftover.
+    def test_every_vote_on_a_letter_gets_its_pdf_data(self):
+        # Same letter twice ("A, varianta 1", "A, varianta 2")
         bill = _bill(
             [
                 AmendmentVote(letter="A", vote_number=51, result="accepted"),
@@ -71,7 +70,7 @@ class TestMergePdfAndSteno:
         by_vote = {a.vote_number: a for a in bill.amendments}
         assert set(by_vote) == {51, 54}
         assert by_vote[51].amendment_text == "text A"
-        assert by_vote[54].amendment_text == ""
+        assert by_vote[54].amendment_text == "text A"
 
     def test_repeated_vote_gets_the_pdf_data(self):
         bill = _bill(

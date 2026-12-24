@@ -10,6 +10,7 @@ import polars as pl
 from loguru import logger
 
 from pspcz_analyzer.models.amendment_models import BillAmendmentData
+from pspcz_analyzer.services.amendment_letters import is_committee_name
 from pspcz_analyzer.utils.text import normalize_czech
 
 # Minimum similarity ratio for a name match (handles instrumental case)
@@ -105,7 +106,7 @@ def resolve_submitter_ids(
             # since fuzzy-matching both gave one submitter two clubs ("napříč").
             candidate_names = list(amend.pdf_submitter_names or amend.submitter_names)
             for name in candidate_names:
-                if "výbor" in name.lower():  # committee letter, not an MP
+                if is_committee_name(name):  # committee letter, not an MP
                     continue
                 result = _match_name_to_mp(name, mp_rows)
                 if result is not None:

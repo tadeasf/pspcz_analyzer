@@ -12,7 +12,11 @@ from pathlib import Path
 from pspcz_analyzer.config import TERMINAL_TISK_STATUSES
 from pspcz_analyzer.models.tisk_models import TiskInfo
 from pspcz_analyzer.services.step_text import before_chamber, president_deadline, step_sentence
-from pspcz_analyzer.services.tisk.io.history_scraper import TiskHistory, parse_tisk_history
+from pspcz_analyzer.services.tisk.io.history_scraper import (
+    TiskHistory,
+    _extract_amendment_tisk_reference,
+    parse_tisk_history,
+)
 from pspcz_analyzer.services.tisk.io.history_stages import _stage_status
 
 _FIXTURES = Path(__file__).parents[2] / "fixtures" / "history"
@@ -315,3 +319,13 @@ class TestSubmittedToSenate:
         senate = next(s for s in h.stages if s.stage_type == "senat_postoupeno")
         assert (senate.outcome, senate.date) == ("předloženo Senátu", "23. 9. 2026")
         assert _stage_status(senate) is None
+
+
+def test_last_amendment_document_counts() -> None:  # 8/502, 9/694: repeated reading, revoked
+    text = (
+        "Podané pozměňovací návrhy zpracovány jako tisk 502/4 , který byl rozeslán 6. 3. 2020 "
+        "( revokováno ). Podané pozměňovací návrhy zpracovány jako tisk 502/8 , který byl "
+        "rozeslán. Podané návrhy doprovodných usnesení zpracovány jako tisk 502/9 ."
+    )
+    assert _extract_amendment_tisk_reference(text) == (8, None)
+    assert _extract_amendment_tisk_reference("Žádné návrhy.") == (None, None)
