@@ -43,9 +43,9 @@ def _llm_status(request: Request, note: str = "") -> HTMLResponse:
         target = {"provider": "?", "model": "?", "url": str(exc)}
     badge, label = _llm_state(stats)
     return templates.TemplateResponse(
+        request,
         "partials/llm_status.html",
         {
-            "request": request,
             "s": stats,
             "target": target,
             "badge": badge,
@@ -79,9 +79,9 @@ async def llm_test(request: Request) -> HTMLResponse:
 async def logs_page(request: Request) -> HTMLResponse:
     """Searchable backend logs."""
     return templates.TemplateResponse(
+        request,
         "logs.html",
         {
-            "request": request,
             "admin_user": get_session_username(request),
             "sources": log_broadcaster.sources(),
         },
@@ -96,9 +96,9 @@ async def logs_partial(
     entries = log_broadcaster.entries()
     found = search_entries(entries, q[:200], LEVELS.get(level, 0), source[:60])
     return templates.TemplateResponse(
+        request,
         "partials/log_results.html",
         {
-            "request": request,
             "found": found,
             "total": len(entries),
             "oldest": entries[0].time if entries else "",

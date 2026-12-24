@@ -40,9 +40,9 @@ async def feedback_api(
 
     if not is_same_origin(request):
         return templates.TemplateResponse(
+            request,
             "partials/feedback_result.html",
             {
-                "request": request,
                 "success": False,
                 "error_message": _t("feedback.error_csrf"),
                 "feedback_id_suffix": suffix,
@@ -52,9 +52,9 @@ async def feedback_api(
 
     if not GITHUB_FEEDBACK_ENABLED:
         return templates.TemplateResponse(
+            request,
             "partials/feedback_result.html",
             {
-                "request": request,
                 "success": False,
                 "error_message": _t("feedback.disabled"),
                 "feedback_id_suffix": suffix,
@@ -65,9 +65,9 @@ async def feedback_api(
     validation_error = _validate_feedback_fields(title, body)
     if validation_error:
         return templates.TemplateResponse(
+            request,
             "partials/feedback_result.html",
             {
-                "request": request,
                 "success": False,
                 "error_message": validation_error,
                 "feedback_id_suffix": suffix,
@@ -87,9 +87,9 @@ async def feedback_api(
 
     if result:
         return templates.TemplateResponse(
+            request,
             "partials/feedback_result.html",
             {
-                "request": request,
                 "success": True,
                 "issue_url": result["html_url"],
                 "feedback_id_suffix": suffix,
@@ -97,9 +97,9 @@ async def feedback_api(
             },
         )
     return templates.TemplateResponse(
+        request,
         "partials/feedback_result.html",
         {
-            "request": request,
             "success": False,
             "error_message": _t("feedback.error_generic"),
             "feedback_id_suffix": suffix,

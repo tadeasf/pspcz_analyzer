@@ -90,9 +90,9 @@ async def _not_found_handler(request: Request, exc: StarletteHTTPException) -> R
     if exc.status_code != 404 or path.startswith(("/api/", "/static/", "/charts/")):
         return await http_exception_handler(request, exc)
     return pages_templates.TemplateResponse(
+        request,
         "not_found.html",
         {
-            "request": request,
             "period": DEFAULT_PERIOD,
             "periods": request.app.state.data.available_periods,
             "lang": getattr(request.state, "lang", "cs"),

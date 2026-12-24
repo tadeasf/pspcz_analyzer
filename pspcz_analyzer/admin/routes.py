@@ -130,7 +130,7 @@ templates.env.globals["format_elapsed"] = _format_elapsed
 @router.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request) -> HTMLResponse:
     """Render admin login form."""
-    return templates.TemplateResponse("login.html", {"request": request, "error": ""})
+    return templates.TemplateResponse(request, "login.html", {"error": ""})
 
 
 @router.post("/login", response_model=None)
@@ -143,8 +143,9 @@ async def login_submit(
     """Authenticate admin user (rate-limited: 5 attempts/minute per client IP)."""
     if username != ADMIN_USERNAME or not verify_password(password):
         return templates.TemplateResponse(
+            request,
             "login.html",
-            {"request": request, "error": "Invalid username or password"},
+            {"error": "Invalid username or password"},
             status_code=401,
         )
 
@@ -202,9 +203,9 @@ async def dashboard(request: Request) -> HTMLResponse:
     config = load_runtime_config(svc.cache_dir)
 
     return templates.TemplateResponse(
+        request,
         "dashboard.html",
         {
-            "request": request,
             "admin_user": get_session_username(request),
             "pipeline_running": pipeline_lock.is_locked,
             "pipeline_info": pipeline_info,
@@ -230,9 +231,9 @@ async def pipelines_page(request: Request) -> HTMLResponse:
     history: PipelineHistory = request.app.state.pipeline_history
 
     return templates.TemplateResponse(
+        request,
         "pipelines.html",
         {
-            "request": request,
             "admin_user": get_session_username(request),
             "available_periods": svc.available_periods,
             "pipeline_running": pipeline_lock.is_locked,
@@ -250,9 +251,9 @@ async def pipeline_status_partial(request: Request) -> HTMLResponse:
     amendment_progress = svc.amendment_pipeline.progress
 
     return templates.TemplateResponse(
+        request,
         "partials/pipeline_status.html",
         {
-            "request": request,
             "pipeline_running": pipeline_lock.is_locked,
             "pipeline_info": pipeline_lock.current,
             "tisk_progress": tisk_progress,
@@ -520,9 +521,9 @@ async def quality_page(request: Request, period: int = DEFAULT_PERIOD) -> HTMLRe
         lambda: steno_report(svc.get_period(period), svc.cache_dir)
     )
     return templates.TemplateResponse(
+        request,
         "quality.html",
         {
-            "request": request,
             "admin_user": get_session_username(request),
             "available_periods": svc.available_periods,
             "period": period,
@@ -538,9 +539,9 @@ async def config_page(request: Request) -> HTMLResponse:
     config = load_runtime_config(svc.cache_dir)
 
     return templates.TemplateResponse(
+        request,
         "config.html",
         {
-            "request": request,
             "admin_user": get_session_username(request),
             "config": config.to_dict(mask_secrets=True),
         },

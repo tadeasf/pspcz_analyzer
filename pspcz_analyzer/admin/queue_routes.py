@@ -18,9 +18,9 @@ def _queue_partial(request: Request) -> HTMLResponse:
     """The queue card body (polled by the pipelines page and the dashboard)."""
     svc: DataService = request.app.state.data
     return templates.TemplateResponse(
+        request,
         "partials/queue_status.html",
         {
-            "request": request,
             "q": svc.queue.state,
             "running": svc.queue.running,
             "waiting": svc.queue.running
@@ -57,9 +57,9 @@ async def coverage_partial(request: Request) -> HTMLResponse:
     svc: DataService = request.app.state.data
     rows = await asyncio.to_thread(all_coverage, svc.cache_dir)
     return templates.TemplateResponse(
+        request,
         "partials/coverage.html",
         {
-            "request": request,
             "rows": rows,
             "incomplete": [r.period for r in rows if not r.complete],
             "queued": set(svc.queue.state.pending),
@@ -96,6 +96,4 @@ async def llm_issues_partial(request: Request) -> HTMLResponse:
         llm_issues.load(svc.cache_dir).values(),
         key=lambda i: (-i["period"], i["pipeline_type"]),
     )
-    return templates.TemplateResponse(
-        "partials/llm_issues.html", {"request": request, "issues": issues}
-    )
+    return templates.TemplateResponse(request, "partials/llm_issues.html", {"issues": issues})
