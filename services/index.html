@@ -6546,7 +6546,7 @@
 <li>Re-downloads shared tables (MPs, organs, sessions, tisky) with <code>force=True</code></li>
 <li>Re-downloads and reloads each loaded electoral period's voting data</li>
 <li>Invalidates all analysis caches</li>
-<li>Restarts the tisk pipeline (resumes incrementally — no AI work is lost)</li>
+<li>Restarts the tisk pipeline of the current period: active bills are scraped again, only texts without AI output go to the LLM</li>
 </ol>
 <p>Key class: <code>DailyRefreshService</code>
 - <code>start()</code> — start the scheduler loop (idempotent, respects <code>DAILY_REFRESH_ENABLED</code>)
@@ -6574,7 +6574,7 @@
 </tr>
 </tbody>
 </table>
-<p>The refresh itself takes ~1-5 minutes (downloads + parsing). The tisk AI pipeline's incremental resume logic (Parquet checkpointing, JSON caching, file caching) ensures no AI work is redone after restart.</p>
+<p>The refresh itself takes ~1-5 minutes (downloads + parsing). The tisk AI pipeline's incremental resume logic (Parquet checkpointing, JSON caching, file caching) means a stopped or restarted run asks again only for the last few minutes of answers (<code>save_along</code> stores them every 5 minutes).</p>
 <h2 id="tisk-io-subpackage-servicestiskio">Tisk I/O Subpackage (<code>services/tisk/io/</code>)<a class="headerlink" href="#tisk-io-subpackage-servicestiskio" title="Permanent link">&para;</a></h2>
 <p>Low-level I/O modules for tisk scraping, downloading, and text extraction. All co-located under the tisk service package.</p>
 <h3 id="tisk-downloader-servicestiskiodownloaderpy">Tisk Downloader (<code>services/tisk/io/downloader.py</code>)<a class="headerlink" href="#tisk-downloader-servicestiskiodownloaderpy" title="Permanent link">&para;</a></h3>
