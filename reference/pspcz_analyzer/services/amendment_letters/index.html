@@ -5344,7 +5344,7 @@ separately as votes we could not assign.</p>
 <a id="__codelineno-0-125" name="__codelineno-0-125"></a><span class="sd">        One dict per letter with keys letter, amend, fate, side, voted_with.</span>
 <a id="__codelineno-0-126" name="__codelineno-0-126"></a><span class="sd">    &quot;&quot;&quot;</span>
 <a id="__codelineno-0-127" name="__codelineno-0-127"></a>    <span class="n">bill_voted</span> <span class="o">=</span> <span class="n">bill</span><span class="o">.</span><span class="n">final_vote</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">_only_procedure</span><span class="p">(</span><span class="n">bill</span><span class="p">)</span>
-<a id="__codelineno-0-128" name="__codelineno-0-128"></a>    <span class="n">unassigned</span> <span class="o">=</span> <span class="n">_unassigned</span><span class="p">(</span><span class="n">bill</span><span class="p">)</span>
+<a id="__codelineno-0-128" name="__codelineno-0-128"></a>    <span class="n">open_votes</span> <span class="o">=</span> <span class="p">[</span><span class="n">_named_in_document</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">bill</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">_unassigned</span><span class="p">(</span><span class="n">bill</span><span class="p">)]</span>
 <a id="__codelineno-0-129" name="__codelineno-0-129"></a>    <span class="n">letters</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
 <a id="__codelineno-0-130" name="__codelineno-0-130"></a>    <span class="k">for</span> <span class="n">amend</span> <span class="ow">in</span> <span class="n">bill</span><span class="o">.</span><span class="n">amendments</span><span class="p">:</span>
 <a id="__codelineno-0-131" name="__codelineno-0-131"></a>        <span class="n">keys</span> <span class="o">=</span> <span class="n">_letter_keys</span><span class="p">(</span><span class="n">amend</span><span class="p">)</span>
@@ -5353,7 +5353,7 @@ separately as votes we could not assign.</p>
 <a id="__codelineno-0-134" name="__codelineno-0-134"></a>        <span class="k">if</span> <span class="n">amend</span><span class="o">.</span><span class="n">is_leg_tech</span> <span class="ow">or</span> <span class="n">amend</span><span class="o">.</span><span class="n">is_procedure</span> <span class="ow">or</span> <span class="n">amend</span><span class="o">.</span><span class="n">is_final_vote</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">keys</span><span class="p">:</span>
 <a id="__codelineno-0-135" name="__codelineno-0-135"></a>            <span class="k">continue</span>
 <a id="__codelineno-0-136" name="__codelineno-0-136"></a>        <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">:</span>
-<a id="__codelineno-0-137" name="__codelineno-0-137"></a>            <span class="n">all_assigned</span> <span class="o">=</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">_can_concern</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">amend</span><span class="p">,</span> <span class="n">bill</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">unassigned</span><span class="p">)</span>
+<a id="__codelineno-0-137" name="__codelineno-0-137"></a>            <span class="n">all_assigned</span> <span class="o">=</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">_can_concern</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="n">amend</span><span class="p">)</span> <span class="k">for</span> <span class="n">names</span> <span class="ow">in</span> <span class="n">open_votes</span><span class="p">)</span>
 <a id="__codelineno-0-138" name="__codelineno-0-138"></a>            <span class="n">fate</span> <span class="o">=</span> <span class="n">_fate</span><span class="p">(</span><span class="n">amend</span><span class="p">,</span> <span class="n">bill_voted</span><span class="p">,</span> <span class="n">all_assigned</span><span class="p">,</span> <span class="n">bill</span><span class="o">.</span><span class="n">is_pending</span><span class="p">)</span>
 <a id="__codelineno-0-139" name="__codelineno-0-139"></a>            <span class="c1"># &quot;A1, varianta I&quot; and &quot;A1, varianta II&quot; are two votes on A1: one passed is enough</span>
 <a id="__codelineno-0-140" name="__codelineno-0-140"></a>            <span class="k">if</span> <span class="p">(</span>
@@ -5425,7 +5425,7 @@ separately as votes we could not assign.</p>
 <span class="normal"><a href="#__codelineno-0-181">181</a></span>
 <span class="normal"><a href="#__codelineno-0-182">182</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-180" name="__codelineno-0-180"></a><span class="k">def</span><span class="w"> </span><span class="nf">in_doubt</span><span class="p">(</span><span class="n">amend</span><span class="p">:</span> <span class="n">AmendmentVote</span><span class="p">,</span> <span class="n">bill</span><span class="p">:</span> <span class="n">BillAmendmentData</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <a id="__codelineno-0-181" name="__codelineno-0-181"></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;Whether a vote of the 3rd reading we could not tie to any letter can be on this one.&quot;&quot;&quot;</span>
-<a id="__codelineno-0-182" name="__codelineno-0-182"></a>    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">_can_concern</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">amend</span><span class="p">,</span> <span class="n">bill</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">_unassigned</span><span class="p">(</span><span class="n">bill</span><span class="p">))</span>
+<a id="__codelineno-0-182" name="__codelineno-0-182"></a>    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">_can_concern</span><span class="p">(</span><span class="n">_named_in_document</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">bill</span><span class="p">),</span> <span class="n">amend</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">_unassigned</span><span class="p">(</span><span class="n">bill</span><span class="p">))</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -5503,16 +5503,7 @@ separately as votes we could not assign.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pspcz_analyzer/services/amendment_letters.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-195">195</a></span>
-<span class="normal"><a href="#__codelineno-0-196">196</a></span>
-<span class="normal"><a href="#__codelineno-0-197">197</a></span>
-<span class="normal"><a href="#__codelineno-0-198">198</a></span>
-<span class="normal"><a href="#__codelineno-0-199">199</a></span>
-<span class="normal"><a href="#__codelineno-0-200">200</a></span>
-<span class="normal"><a href="#__codelineno-0-201">201</a></span>
-<span class="normal"><a href="#__codelineno-0-202">202</a></span>
-<span class="normal"><a href="#__codelineno-0-203">203</a></span>
-<span class="normal"><a href="#__codelineno-0-204">204</a></span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-204">204</a></span>
 <span class="normal"><a href="#__codelineno-0-205">205</a></span>
 <span class="normal"><a href="#__codelineno-0-206">206</a></span>
 <span class="normal"><a href="#__codelineno-0-207">207</a></span>
@@ -5525,29 +5516,38 @@ separately as votes we could not assign.</p>
 <span class="normal"><a href="#__codelineno-0-214">214</a></span>
 <span class="normal"><a href="#__codelineno-0-215">215</a></span>
 <span class="normal"><a href="#__codelineno-0-216">216</a></span>
-<span class="normal"><a href="#__codelineno-0-217">217</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-195" name="__codelineno-0-195"></a><span class="k">def</span><span class="w"> </span><span class="nf">tally</span><span class="p">(</span><span class="n">letters</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
-<a id="__codelineno-0-196" name="__codelineno-0-196"></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;Submitted / accepted counts per side, plus fate counts.</span>
-<a id="__codelineno-0-197" name="__codelineno-0-197"></a>
-<a id="__codelineno-0-198" name="__codelineno-0-198"></a><span class="sd">    Fate counts always add up to the total.</span>
-<a id="__codelineno-0-199" name="__codelineno-0-199"></a>
-<a id="__codelineno-0-200" name="__codelineno-0-200"></a><span class="sd">    Args:</span>
-<a id="__codelineno-0-201" name="__codelineno-0-201"></a><span class="sd">        letters: Output of bill_letters (one or many bills concatenated).</span>
-<a id="__codelineno-0-202" name="__codelineno-0-202"></a>
-<a id="__codelineno-0-203" name="__codelineno-0-203"></a><span class="sd">    Returns:</span>
-<a id="__codelineno-0-204" name="__codelineno-0-204"></a><span class="sd">        Dict with total, accepted, by_side {side: {submitted, accepted}}, by_fate.</span>
-<a id="__codelineno-0-205" name="__codelineno-0-205"></a><span class="sd">    &quot;&quot;&quot;</span>
-<a id="__codelineno-0-206" name="__codelineno-0-206"></a>    <span class="n">by_side</span> <span class="o">=</span> <span class="p">{</span><span class="n">s</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;submitted&quot;</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">&quot;accepted&quot;</span><span class="p">:</span> <span class="mi">0</span><span class="p">}</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">SIDES</span><span class="p">}</span>
-<a id="__codelineno-0-207" name="__codelineno-0-207"></a>    <span class="n">by_fate</span> <span class="o">=</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">FATES</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
-<a id="__codelineno-0-208" name="__codelineno-0-208"></a>    <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">letters</span><span class="p">:</span>
-<a id="__codelineno-0-209" name="__codelineno-0-209"></a>        <span class="n">by_side</span><span class="p">[</span><span class="n">row</span><span class="p">[</span><span class="s2">&quot;side&quot;</span><span class="p">]][</span><span class="s2">&quot;submitted&quot;</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
-<a id="__codelineno-0-210" name="__codelineno-0-210"></a>        <span class="n">by_side</span><span class="p">[</span><span class="n">row</span><span class="p">[</span><span class="s2">&quot;side&quot;</span><span class="p">]][</span><span class="s2">&quot;accepted&quot;</span><span class="p">]</span> <span class="o">+=</span> <span class="n">row</span><span class="p">[</span><span class="s2">&quot;fate&quot;</span><span class="p">]</span> <span class="o">==</span> <span class="s2">&quot;accepted&quot;</span>
-<a id="__codelineno-0-211" name="__codelineno-0-211"></a>        <span class="n">by_fate</span><span class="p">[</span><span class="n">row</span><span class="p">[</span><span class="s2">&quot;fate&quot;</span><span class="p">]]</span> <span class="o">+=</span> <span class="mi">1</span>
-<a id="__codelineno-0-212" name="__codelineno-0-212"></a>    <span class="k">return</span> <span class="p">{</span>
-<a id="__codelineno-0-213" name="__codelineno-0-213"></a>        <span class="s2">&quot;total&quot;</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">letters</span><span class="p">),</span>
-<a id="__codelineno-0-214" name="__codelineno-0-214"></a>        <span class="s2">&quot;accepted&quot;</span><span class="p">:</span> <span class="n">by_fate</span><span class="p">[</span><span class="s2">&quot;accepted&quot;</span><span class="p">],</span>
-<a id="__codelineno-0-215" name="__codelineno-0-215"></a>        <span class="s2">&quot;by_side&quot;</span><span class="p">:</span> <span class="n">by_side</span><span class="p">,</span>
-<a id="__codelineno-0-216" name="__codelineno-0-216"></a>        <span class="s2">&quot;by_fate&quot;</span><span class="p">:</span> <span class="n">by_fate</span><span class="p">,</span>
-<a id="__codelineno-0-217" name="__codelineno-0-217"></a>    <span class="p">}</span>
+<span class="normal"><a href="#__codelineno-0-217">217</a></span>
+<span class="normal"><a href="#__codelineno-0-218">218</a></span>
+<span class="normal"><a href="#__codelineno-0-219">219</a></span>
+<span class="normal"><a href="#__codelineno-0-220">220</a></span>
+<span class="normal"><a href="#__codelineno-0-221">221</a></span>
+<span class="normal"><a href="#__codelineno-0-222">222</a></span>
+<span class="normal"><a href="#__codelineno-0-223">223</a></span>
+<span class="normal"><a href="#__codelineno-0-224">224</a></span>
+<span class="normal"><a href="#__codelineno-0-225">225</a></span>
+<span class="normal"><a href="#__codelineno-0-226">226</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-204" name="__codelineno-0-204"></a><span class="k">def</span><span class="w"> </span><span class="nf">tally</span><span class="p">(</span><span class="n">letters</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<a id="__codelineno-0-205" name="__codelineno-0-205"></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;Submitted / accepted counts per side, plus fate counts.</span>
+<a id="__codelineno-0-206" name="__codelineno-0-206"></a>
+<a id="__codelineno-0-207" name="__codelineno-0-207"></a><span class="sd">    Fate counts always add up to the total.</span>
+<a id="__codelineno-0-208" name="__codelineno-0-208"></a>
+<a id="__codelineno-0-209" name="__codelineno-0-209"></a><span class="sd">    Args:</span>
+<a id="__codelineno-0-210" name="__codelineno-0-210"></a><span class="sd">        letters: Output of bill_letters (one or many bills concatenated).</span>
+<a id="__codelineno-0-211" name="__codelineno-0-211"></a>
+<a id="__codelineno-0-212" name="__codelineno-0-212"></a><span class="sd">    Returns:</span>
+<a id="__codelineno-0-213" name="__codelineno-0-213"></a><span class="sd">        Dict with total, accepted, by_side {side: {submitted, accepted}}, by_fate.</span>
+<a id="__codelineno-0-214" name="__codelineno-0-214"></a><span class="sd">    &quot;&quot;&quot;</span>
+<a id="__codelineno-0-215" name="__codelineno-0-215"></a>    <span class="n">by_side</span> <span class="o">=</span> <span class="p">{</span><span class="n">s</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;submitted&quot;</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">&quot;accepted&quot;</span><span class="p">:</span> <span class="mi">0</span><span class="p">}</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">SIDES</span><span class="p">}</span>
+<a id="__codelineno-0-216" name="__codelineno-0-216"></a>    <span class="n">by_fate</span> <span class="o">=</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">FATES</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+<a id="__codelineno-0-217" name="__codelineno-0-217"></a>    <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">letters</span><span class="p">:</span>
+<a id="__codelineno-0-218" name="__codelineno-0-218"></a>        <span class="n">by_side</span><span class="p">[</span><span class="n">row</span><span class="p">[</span><span class="s2">&quot;side&quot;</span><span class="p">]][</span><span class="s2">&quot;submitted&quot;</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+<a id="__codelineno-0-219" name="__codelineno-0-219"></a>        <span class="n">by_side</span><span class="p">[</span><span class="n">row</span><span class="p">[</span><span class="s2">&quot;side&quot;</span><span class="p">]][</span><span class="s2">&quot;accepted&quot;</span><span class="p">]</span> <span class="o">+=</span> <span class="n">row</span><span class="p">[</span><span class="s2">&quot;fate&quot;</span><span class="p">]</span> <span class="o">==</span> <span class="s2">&quot;accepted&quot;</span>
+<a id="__codelineno-0-220" name="__codelineno-0-220"></a>        <span class="n">by_fate</span><span class="p">[</span><span class="n">row</span><span class="p">[</span><span class="s2">&quot;fate&quot;</span><span class="p">]]</span> <span class="o">+=</span> <span class="mi">1</span>
+<a id="__codelineno-0-221" name="__codelineno-0-221"></a>    <span class="k">return</span> <span class="p">{</span>
+<a id="__codelineno-0-222" name="__codelineno-0-222"></a>        <span class="s2">&quot;total&quot;</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">letters</span><span class="p">),</span>
+<a id="__codelineno-0-223" name="__codelineno-0-223"></a>        <span class="s2">&quot;accepted&quot;</span><span class="p">:</span> <span class="n">by_fate</span><span class="p">[</span><span class="s2">&quot;accepted&quot;</span><span class="p">],</span>
+<a id="__codelineno-0-224" name="__codelineno-0-224"></a>        <span class="s2">&quot;by_side&quot;</span><span class="p">:</span> <span class="n">by_side</span><span class="p">,</span>
+<a id="__codelineno-0-225" name="__codelineno-0-225"></a>        <span class="s2">&quot;by_fate&quot;</span><span class="p">:</span> <span class="n">by_fate</span><span class="p">,</span>
+<a id="__codelineno-0-226" name="__codelineno-0-226"></a>    <span class="p">}</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
