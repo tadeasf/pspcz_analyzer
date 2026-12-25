@@ -44,7 +44,7 @@ Environment variables are loaded from `.env` via `python-dotenv` (see `.env.exam
 - `LLM_PROBE_TIMEOUT` - seconds for the tiny real completion `is_available()` sends instead of listing models (default: `120`)
 - `LLM_PROBE_ATTEMPTS` - test completions `is_available()` tries, 10 s apart, before the LLM counts as down (default: `3`; the shared backend can miss one)
 - `LLM_CONCURRENCY` - parallel LLM requests per pipeline stage (briefs, classification, version diffs, vote steno, amendment summaries) via `llm.llm_map` (default: `4`)
-- `LLM_ENABLE_THINKING` - Qwen3 thinking switch sent as `chat_template_kwargs` on the OpenAI-compatible path: `0` off, `1` on, unset = not sent (default: unset; set `0` for `qwen3_8_flash`, whose thinking runs away on tisk prompts)
+- `LLM_ENABLE_THINKING` - Qwen3 thinking switch sent as `chat_template_kwargs` on the OpenAI-compatible path: `0` off, `1` on (default: `0`, also when empty; not sent to `api.openai.com` unless set, it rejects the field). With thinking on, any Qwen3 model uses up the whole reply on long tisk prompts and answers nothing
 - `LLM_MAX_OUTPUT_TOKENS` - reply token cap sent with every OpenAI-compatible request (default: `8192`; without it the hlidacstatu proxy reserves 131072 reply tokens and halves the usable 262k context)
 - `OPENAI_BASE_URL` — OpenAI-compatible API endpoint (default: `https://api.openai.com/v1`)
 - `OPENAI_API_KEY` — API key for OpenAI-compatible backend (default: empty)
