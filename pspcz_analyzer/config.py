@@ -195,9 +195,6 @@ LLM_OUTAGE_RETRIES = max(0, int(os.environ.get("LLM_OUTAGE_RETRIES", "3")))
 LLM_EMPTY_RETRIES = int(os.environ.get("LLM_EMPTY_RETRIES", "2"))
 # Parallel LLM requests per pipeline stage (briefs, classification, diffs, steno, amendments)
 LLM_CONCURRENCY = max(1, int(os.environ.get("LLM_CONCURRENCY", "4")))
-# Qwen3-style thinking switch sent as chat_template_kwargs (vLLM): "0" off, "1" on,
-# unset = not sent (plain OpenAI rejects the field). Qwen3 thinking can run away on long prompts.
-LLM_ENABLE_THINKING = os.environ.get("LLM_ENABLE_THINKING", "")
 # Reply cap per request; without it the hlidacstatu proxy reserves 131072 reply tokens,
 # which halves the usable prompt of a 262k-context model.
 LLM_MAX_OUTPUT_TOKENS = int(os.environ.get("LLM_MAX_OUTPUT_TOKENS", "8192"))
@@ -217,6 +214,12 @@ VERSION_DIFF_MAX_PAIRS = int(os.environ.get("VERSION_DIFF_MAX_PAIRS", "2"))
 # OpenAI-compatible API integration (OpenAI, Azure OpenAI, Together, Groq, vLLM, etc.)
 # Used when LLM_PROVIDER=openai
 OPENAI_BASE_URL = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
+# Qwen3-style thinking switch sent as chat_template_kwargs (vLLM): "0" off, "1" on. Off unless
+# asked for: thinking uses up the whole reply on long prompts and the answer comes back empty.
+# OpenAI itself rejects the field, so there it is not sent by default.
+LLM_ENABLE_THINKING = os.environ.get("LLM_ENABLE_THINKING") or (
+    "" if "api.openai.com" in OPENAI_BASE_URL else "0"
+)
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
 
