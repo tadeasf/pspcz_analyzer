@@ -14,14 +14,9 @@ from pspcz_analyzer.services.llm import (
     create_llm_client,
     deserialize_topics,
     llm_map,
+    save_along,
     serialize_topics,
 )
-
-# How many newly classified tisky to accumulate before flushing the parquet.
-# Writing after every single tisk rewrites the whole period file – O(n²) I/O
-# that turns re-classification of a large cache into hours. Batching keeps
-# crash-resume cheap (at most this many classifications are redone).
-_SAVE_EVERY_TISKS = 25
 
 
 def classify_and_save(
@@ -30,22 +25,17 @@ def classify_and_save(
     cache_dir: Path,
     progress_callback: Callable[[int, int], None] | None = None,
     cancel_check: Callable[[], None] | None = None,
-    force_cts: set[int] | None = None,
 ) -> tuple[dict[int, list[str]], dict[int, str], dict[int, str]]:
     """Run topic classification on extracted texts, save parquet, return maps.
 
     Uses LLM when available (free-form topics), falls back to keyword matching.
-    Saves periodically (every _SAVE_EVERY_TISKS new records, plus once at the
-    end) and resumes from where it left off. Smart caching: tisks with topics
-    but no summary are re-processed for summaries only (2 LLM calls instead of 4).
-
-    Args:
-        force_cts: Tisk numbers to fully re-classify + re-summarize even if
-            already cached (used by the daily refresh for active bills).
+    Saves every few minutes (``save_along``) and resumes from where it left off.
+    A stored tisk is not asked again, active bills included: its text never changes
+    once downloaded. Smart caching: tisks with topics but no summary are re-processed
+    for summaries only (2 LLM calls instead of 4).
 
     Returns (topic_map, summary_map, summary_en_map).
     """
-    force_cts = force_cts or set()
     meta_dir = cache_dir / TISKY_META_DIR / str(period)
     meta_dir.mkdir(parents=True, exist_ok=True)
     parquet_path = meta_dir / "topic_classifications.parquet"
@@ -63,10 +53,7 @@ def classify_and_save(
     remaining: dict[int, Path] = {}
     incomplete: dict[int, dict] = {}
     for ct, p in text_paths.items():
-        if ct in force_cts:
-            # Forced re-run: re-classify + re-summarize from scratch
-            remaining[ct] = p
-        elif ct not in existing:
+        if ct not in existing:
             remaining[ct] = p
         elif not existing[ct].get("summary"):
             # Has record but missing summary – needs re-processing
@@ -85,7 +72,7 @@ def classify_and_save(
             f"LLM unavailable, {len(remaining)} tisky classified by keywords only",
         )
     total = len(text_paths)
-    fully_done = sum(1 for ct in existing if ct not in incomplete and ct not in force_cts)
+    fully_done = len(existing) - len(incomplete)
 
     if fully_done > 0 or incomplete:
         logger.info(
@@ -95,9 +82,6 @@ def classify_and_save(
             len(remaining) - len(incomplete),
             total,
         )
-
-    # Start from fully-done existing records (forced cts are rebuilt below)
-    records = [row for ct, row in existing.items() if ct not in incomplete and ct not in force_cts]
 
     if use_ai:
         logger.info(
@@ -111,7 +95,7 @@ def classify_and_save(
             len(remaining),
         )
         # Without LLM, return whatever we have cached
-        return _build_topic_summary_maps(records, period)
+        return _build_topic_summary_maps(list(existing.values()), period)
 
     numbered = list(enumerate(sorted(remaining.items()), fully_done + 1))
 
@@ -130,26 +114,17 @@ def classify_and_save(
             cancel_check=cancel_check,
         )
 
-    new_since_save = 0
-    for (i, _item), record in zip(numbered, llm_map(_one, numbered), strict=True):
-        records.append(record)
-        new_since_save += 1
+    def _save() -> None:
+        """Write all records, also those still waiting for a summary."""
+        write_parquet_atomic(pl.DataFrame(list(existing.values())), parquet_path)
 
-        # Periodic atomic save (the frontend may read this parquet at any
-        # moment) so a crash redoes at most _SAVE_EVERY_TISKS classifications
-        if new_since_save >= _SAVE_EVERY_TISKS:
-            write_parquet_atomic(pl.DataFrame(records), parquet_path)
-            new_since_save = 0
-
+    results = save_along(llm_map(_one, numbered), _save)
+    for (i, (ct, _path)), record in zip(numbered, results, strict=True):
+        existing[ct] = record
         if progress_callback is not None:
             progress_callback(i, total)
 
-    # Flush any records not yet written
-    if new_since_save:
-        write_parquet_atomic(pl.DataFrame(records), parquet_path)
-
-    # Build return maps from all records (existing + new)
-    return _build_topic_summary_maps(records, period)
+    return _build_topic_summary_maps(list(existing.values()), period)
 
 
 def _classify_single_tisk(

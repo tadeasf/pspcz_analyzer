@@ -13,6 +13,7 @@ from pspcz_analyzer.config import (
     TISKY_PDF_DIR,
     TISKY_TEXT_DIR,
 )
+from pspcz_analyzer.fileio import stream_to_atomic, write_text_atomic
 from pspcz_analyzer.psp_http import psp_client
 from pspcz_analyzer.services.tisk.io import get_best_pdf
 
@@ -34,13 +35,10 @@ def download_one(period: int, ct: int, idd: int, cache_dir: Path, force: bool) -
         with psp_client(timeout=60) as client:
             with client.stream("GET", url) as response:
                 response.raise_for_status()
-                with open(dest, "wb") as f:
-                    for chunk in response.iter_bytes(chunk_size=65536):
-                        f.write(chunk)
+                stream_to_atomic(response, dest)
         return dest
     except Exception:
         logger.opt(exception=True).warning("Failed to download tisk {}/{}", period, ct)
-        dest.unlink(missing_ok=True)
         return None
 
 
@@ -65,7 +63,7 @@ def extract_one(pdf_path: Path, period: int, ct: int, cache_dir: Path, force: bo
     if not text.strip():
         return None
 
-    dest.write_text(text, encoding="utf-8")
+    write_text_atomic(text, dest)
     return dest
 
 

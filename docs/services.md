@@ -251,7 +251,7 @@ Asyncio-based daily scheduler that re-downloads fresh data from psp.cz and reloa
 3. Re-downloads shared tables (MPs, organs, sessions, tisky) with `force=True`
 4. Re-downloads and reloads each loaded electoral period's voting data
 5. Invalidates all analysis caches
-6. Restarts the tisk pipeline (resumes incrementally — no AI work is lost)
+6. Restarts the tisk pipeline of the current period: active bills are scraped again, only texts without AI output go to the LLM
 
 Key class: `DailyRefreshService`
 - `start()` — start the scheduler loop (idempotent, respects `DAILY_REFRESH_ENABLED`)
@@ -265,7 +265,7 @@ Configuration:
 | `DAILY_REFRESH_ENABLED` | `1` | `1` to enable, `0` to disable |
 | `DAILY_REFRESH_HOUR` | `3` | Hour (CET, 0-23) at which the daily refresh runs |
 
-The refresh itself takes ~1-5 minutes (downloads + parsing). The tisk AI pipeline's incremental resume logic (Parquet checkpointing, JSON caching, file caching) ensures no AI work is redone after restart.
+The refresh itself takes ~1-5 minutes (downloads + parsing). The tisk AI pipeline's incremental resume logic (Parquet checkpointing, JSON caching, file caching) means a stopped or restarted run asks again only for the last few minutes of answers (`save_along` stores them every 5 minutes).
 
 ## Tisk I/O Subpackage (`services/tisk/io/`)
 

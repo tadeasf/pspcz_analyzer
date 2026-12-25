@@ -6,7 +6,8 @@ pipeline: before each period it waits until nothing else runs (the daily
 refresh first of all, also manual admin runs and the startup run). A period
 interrupted by the daily refresh or by Pause stays queued and runs again later;
 the pipelines skip what is already cached, so it continues where it stopped.
-A failed period (e.g. the LLM is down) pauses the queue with a note.
+A failed period (e.g. the LLM is down) pauses the queue with a note; a restart
+tries it again, while a queue paused by hand stays paused.
 """
 
 import asyncio
@@ -74,6 +75,8 @@ class PeriodQueue:
             logger.opt(exception=True).warning("[queue] Cannot read {}, starting empty", self._path)
             return QueueState()
         state.current = None  # whatever ran before a restart is still pending
+        if state.note:  # paused by a failure, not by the admin
+            state.paused, state.note = False, ""
         return state
 
     def _save(self) -> None:

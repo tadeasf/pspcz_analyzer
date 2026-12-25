@@ -1,7 +1,13 @@
-"""Tests for the tisk topic classifier save batching."""
+"""Tests for what the tisk topic classifier asks the LLM and when it saves."""
 
 from pathlib import Path
 
+import polars as pl
+import pytest
+
+from pspcz_analyzer.config import TISKY_META_DIR
+from pspcz_analyzer.fileio import write_parquet_atomic
+from pspcz_analyzer.services.cancellation import PipelineCancelled
 from pspcz_analyzer.services.tisk import classifier
 from pspcz_analyzer.services.tisk.classifier import classify_and_save
 
@@ -42,28 +48,19 @@ def _patch_classifier(monkeypatch) -> list[int]:
 
 
 class TestClassifyAndSaveBatching:
-    """classify_and_save must flush parquet periodically, not per tisk."""
+    """classify_and_save must flush parquet now and then, not per tisk."""
 
-    def test_saves_every_25_plus_final(self, tmp_path: Path, monkeypatch) -> None:
+    def test_short_run_saves_once(self, tmp_path: Path, monkeypatch) -> None:
         writes = _patch_classifier(monkeypatch)
         text_paths = {ct: tmp_path / f"{ct}.txt" for ct in range(1, 31)}
 
         topic_map, summary_map, summary_en_map = classify_and_save(9, text_paths, tmp_path)
 
-        # 30 tisks: one write at 25, one final flush at 30 — not 30 writes
-        assert writes == [25, 30]
+        assert writes == [30]
         assert len(topic_map) == 30
         assert topic_map[1] == ["téma"]
         assert len(summary_map) == 30
         assert len(summary_en_map) == 30
-
-    def test_single_final_flush_under_threshold(self, tmp_path: Path, monkeypatch) -> None:
-        writes = _patch_classifier(monkeypatch)
-        text_paths = {ct: tmp_path / f"{ct}.txt" for ct in range(1, 8)}
-
-        classify_and_save(9, text_paths, tmp_path)
-
-        assert writes == [7]
 
     def test_no_writes_when_nothing_to_process(self, tmp_path: Path, monkeypatch) -> None:
         writes = _patch_classifier(monkeypatch)
@@ -82,3 +79,38 @@ class TestClassifyAndSaveBatching:
         )
 
         assert callbacks == [(1, 3), (2, 3), (3, 3)]
+
+
+def _row(ct: int, summary: str) -> dict:
+    return {
+        "ct": ct,
+        "topic": '["téma"]',
+        "topic_en": '["topic"]',
+        "summary": summary,
+        "summary_en": summary,
+        "source": "llm:fake-model",
+    }
+
+
+def test_only_tisky_without_output_are_asked_and_a_stopped_run_keeps_every_row(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """The daily refresh sent all active bills again and dropped their rows until redone."""
+    parquet = tmp_path / TISKY_META_DIR / "10" / "topic_classifications.parquet"
+    write_parquet_atomic(pl.DataFrame([_row(1, "hotovo"), _row(2, ""), _row(3, "")]), parquet)
+    asked: list[int] = []
+
+    def classify(ct: int, *_a: object, **_k: object) -> dict:
+        asked.append(ct)
+        if ct == 3:
+            raise PipelineCancelled(10)
+        return _row(ct, "nové")
+
+    monkeypatch.setattr(classifier, "create_llm_client", lambda: _FakeLLM())
+    monkeypatch.setattr(classifier, "_classify_single_tisk", classify)
+    with pytest.raises(PipelineCancelled):
+        classify_and_save(10, {ct: tmp_path / f"{ct}.txt" for ct in (1, 2, 3)}, tmp_path)
+
+    assert sorted(asked) == [2, 3]
+    rows = pl.read_parquet(parquet).sort("ct")
+    assert rows["summary"].to_list() == ["hotovo", "nové", ""]

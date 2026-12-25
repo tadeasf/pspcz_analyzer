@@ -3,9 +3,12 @@
 import asyncio
 from pathlib import Path
 
+import polars as pl
 import pytest
 
+from pspcz_analyzer.config import PERIOD_ORGAN_IDS
 from pspcz_analyzer.services import llm_issues, period_queue
+from pspcz_analyzer.services.data_service import DataService
 from pspcz_analyzer.services.period_queue import PeriodQueue, RunResult
 from pspcz_analyzer.services.period_runs import PeriodRunsMixin
 
@@ -52,14 +55,47 @@ async def test_failure_pauses_and_resume_continues(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_state_survives_restart(tmp_path: Path) -> None:
+async def test_restart_continues_after_a_failure(tmp_path: Path) -> None:
     q = _queue(tmp_path, {10: ["failed"]}, busy=[])
     q.start([10, 8])
     await _drain(q)
-    again = _queue(tmp_path, {}, busy=[])
+    assert q.state.paused
+    again = _queue(tmp_path, {10: ["done"], 8: ["done"]}, busy=[])
     assert again.state.pending == [10, 8]
-    assert again.state.paused
     assert again.state.current is None
+    await _drain(again)
+    assert again.state.done == [10, 8]
+
+
+def test_restart_keeps_a_queue_paused_by_hand(tmp_path: Path) -> None:
+    q = _queue(tmp_path, {}, busy=[])
+    q.state.pending = [10, 8]
+    q.pause()
+    again = _queue(tmp_path, {}, busy=[])
+    assert again.state.paused
+    assert again.state.pending == [10, 8]
+
+
+def test_startup_run_leaves_queued_periods_to_the_queue(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both ran them: the queue waited for the startup run and then did the same again."""
+    svc = DataService(tmp_path)
+    svc._tisky = pl.DataFrame(
+        {"id_obdobi": [PERIOD_ORGAN_IDS[p] for p in (10, 9, 8)], "ct": [1] * 3}
+    )
+    started: list[list[int]] = []
+    monkeypatch.setattr(
+        svc.tisk_pipeline,
+        "start_all_periods",
+        lambda periods, on_complete: started.append([p for p, _ in periods]),
+    )
+    svc.start_all_tisk_pipelines()
+    svc.queue.state.pending = [9, 8]
+    svc.start_all_tisk_pipelines()
+    svc.queue.state.pending = [10, 9, 8]
+    svc.start_all_tisk_pipelines()
+    assert started == [[10, 9, 8], [10]]
 
 
 def test_llm_issues_record_and_clear(tmp_path: Path) -> None:

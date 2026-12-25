@@ -260,7 +260,7 @@ class TestExtractTextFromPdfHtmlFallback:
 
 
 class TestSummarizeAmendmentsBatching:
-    """_summarize_amendments must flush parquet periodically, not per bill."""
+    """_summarize_amendments must flush parquet now and then, not per bill."""
 
     @staticmethod
     def _make_bills(n: int) -> list[BillAmendmentData]:
@@ -310,7 +310,7 @@ class TestSummarizeAmendmentsBatching:
         )
         return saves
 
-    def test_saves_every_10_bills_plus_final(self, tmp_path: Path, monkeypatch) -> None:
+    def test_short_run_saves_and_notifies_once(self, tmp_path: Path, monkeypatch) -> None:
         saves = self._patch_summarizer(monkeypatch)
         notified: list[int] = []
         bills = self._make_bills(12)
@@ -324,19 +324,9 @@ class TestSummarizeAmendmentsBatching:
             on_progress=lambda p, b: notified.append(len(b)),
         )
 
-        # 12 summarized bills -> one flush at 10 + one final flush (not 12 saves)
-        assert len(saves) == 2
-        assert saves == [12, 12]
-        assert notified == [12, 12]
+        assert saves == [12]
+        assert notified == [12]
         assert progress.done_items == 12
-
-    def test_single_final_flush_under_threshold(self, tmp_path: Path, monkeypatch) -> None:
-        saves = self._patch_summarizer(monkeypatch)
-        bills = self._make_bills(5)
-
-        _summarize_amendments(bills, tmp_path, 10, AmendmentProgress())
-
-        assert saves == [5]
 
     def test_no_saves_when_no_summaries(self, tmp_path: Path, monkeypatch) -> None:
         saves = self._patch_summarizer(monkeypatch, summary="")

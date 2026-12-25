@@ -12,7 +12,7 @@ Czech Parliamentary Voting Analyzer — an OSINT tool that downloads, parses, an
 ## Features
 
 - **Legislation Dashboard** — legislation-first homepage leading with laws & amendments: a search hero, a "recent legislative activity" feed (bills that moved most recently), and "currently active laws" linked directly to their amendments. Topic chips filter the laws browser, and each law detail embeds the original bill PDF for reading inline
-- **Daily Refresh** — automatically picks up newly passed laws and freshly voted amendments for the current period: re-scrapes and re-analyzes any bill still in progress (terminal bills stay cached)
+- **Daily Refresh** - automatically picks up newly passed laws and freshly voted amendments for the current period: re-scrapes any bill still in progress (terminal bills stay cached) and sends only new texts to the AI
 - **Government vs Opposition** — every amendment is tagged by who drives the change (government-coalition, opposition, or cross-party submitters); the coalition is auto-derived per period from the chamber's confidence vote, so new periods need no configuration
 - **Party Loyalty** — rebellion rates: how often each MP votes against their party's majority
 - **Attendance** — participation rates with breakdowns (active, passive, absent, excused)
@@ -268,7 +268,7 @@ This data powers the `/amendments` pages with per-amendment vote breakdowns and 
 A password-protected admin backend runs on a separate port (default 8001):
 
 - **Pipeline Management** — start/stop/monitor tisk and amendment pipelines per period
-- **Period queue** - queue several periods or the complete history for the full pipeline; pausable, resumes after a restart, and always yields to the daily refresh
+- **Period queue** - queue several periods or the complete history for the full pipeline; pausable, goes on after a restart where it stopped (also after a failure), and always yields to the daily refresh
 - **LLM alerts** - the dashboard lists LLM work that did not go through (LLM down) with a Retry button
 - **Coverage** - per period, what is already cached (texts, topics, AI briefs, version diffs, vote questions, amendment summaries) and what is missing, with notes where an older period needs a special parser handler
 - **Runtime Config** — edit LLM provider, model, and processing settings without restart

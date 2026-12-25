@@ -6,6 +6,7 @@ from pspcz_analyzer.services.llm.helpers import (
     _sanitize_llm_input,
     create_llm_client,
     llm_map,
+    save_along,
     truncate_legislative_text,
 )
 from pspcz_analyzer.services.llm.parsers import (
@@ -20,6 +21,7 @@ __all__ = [
     "create_llm_client",
     "deserialize_topics",
     "llm_map",
+    "save_along",
     "serialize_topics",
     "truncate_legislative_text",
 ]
