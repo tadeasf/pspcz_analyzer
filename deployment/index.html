@@ -568,10 +568,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#state-files-runtime_configjson-pipeline_historyjson" class="md-nav__link">
+  <a href="#state-file-pipeline_historyjson" class="md-nav__link">
     <span class="md-ellipsis">
       
-        State files: runtime_config.json / pipeline_history.json
+        State file: pipeline_history.json
       
     </span>
   </a>
@@ -3882,34 +3882,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../reference/pspcz_analyzer/services/runtime_config/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    runtime_config
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../reference/pspcz_analyzer/services/search_docs/" class="md-nav__link">
         
   
@@ -4091,7 +4063,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1_15_39" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1_15_38" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4113,14 +4085,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_1_15_39" id="__nav_3_1_15_39_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_1_15_38" id="__nav_3_1_15_38_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="4" aria-labelledby="__nav_3_1_15_39_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_1_15_39">
+        <nav class="md-nav" data-md-level="4" aria-labelledby="__nav_3_1_15_38_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_1_15_38">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4262,7 +4234,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1_15_39_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1_15_38_5" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4284,14 +4256,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_1_15_39_5" id="__nav_3_1_15_39_5_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_1_15_38_5" id="__nav_3_1_15_38_5_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="5" aria-labelledby="__nav_3_1_15_39_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_1_15_39_5">
+        <nav class="md-nav" data-md-level="5" aria-labelledby="__nav_3_1_15_38_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_1_15_38_5">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -5028,10 +5000,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#state-files-runtime_configjson-pipeline_historyjson" class="md-nav__link">
+  <a href="#state-file-pipeline_historyjson" class="md-nav__link">
     <span class="md-ellipsis">
       
-        State files: runtime_config.json / pipeline_history.json
+        State file: pipeline_history.json
       
     </span>
   </a>
@@ -5187,7 +5159,7 @@ and verifies the remote checksum before declaring success.</p>
 <tr>
 <td><code>--clobber-state</code></td>
 <td>off</td>
-<td>Also overwrite <code>runtime_config.json</code> / <code>pipeline_history.json</code></td>
+<td>Also overwrite <code>pipeline_history.json</code></td>
 </tr>
 <tr>
 <td><code>--attempts N</code></td>
@@ -5218,18 +5190,12 @@ the same command after any failure is always safe.</p>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>tar<span class="w"> </span>xzf<span class="w"> </span>~/cache-upload/pspcz-cache-*.tar.gz<span class="w"> </span>-C<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$PSPCZ_CACHE_HOST_DIR</span><span class="s2">&quot;</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d
 </code></pre></div>
-<h3 id="state-files-runtime_configjson-pipeline_historyjson">State files: <code>runtime_config.json</code> / <code>pipeline_history.json</code><a class="headerlink" href="#state-files-runtime_configjson-pipeline_historyjson" title="Permanent link">&para;</a></h3>
-<p>The archive contains the <em>build machine's</em> <code>runtime_config.json</code> (admin
-config-editor state, including LLM provider/model settings) and
-<code>pipeline_history.json</code>. Extracting them over production would <strong>silently
-replace production's configuration</strong>.</p>
-<ul>
-<li><code>scripts/upload_cache.sh --extract</code> <strong>excludes both files by default</strong>.
-  Pass <code>--clobber-state</code> only when you deliberately want a full reset.</li>
-<li>For manual <code>tar</code> extraction, exclude them explicitly if production already
-  has config you want to keep:
-  <code>tar xzf archive.tar.gz --exclude=runtime_config.json --exclude=pipeline_history.json -C "$DIR"</code></li>
-</ul>
+<h3 id="state-file-pipeline_historyjson">State file: <code>pipeline_history.json</code><a class="headerlink" href="#state-file-pipeline_historyjson" title="Permanent link">&para;</a></h3>
+<p>The archive contains the <em>build machine's</em> <code>pipeline_history.json</code> (the run
+history shown in the admin). <code>scripts/upload_cache.sh --extract</code> <strong>excludes it
+by default</strong>; pass <code>--clobber-state</code> only when you deliberately want a full reset.
+For manual extraction:
+<code>tar xzf archive.tar.gz --exclude=pipeline_history.json -C "$DIR"</code></p>
 <h3 id="rollback">Rollback<a class="headerlink" href="#rollback" title="Permanent link">&para;</a></h3>
 <p>Before extracting, move the current cache aside rather than overwriting it:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>mv<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$PSPCZ_CACHE_HOST_DIR</span><span class="s2">&quot;</span><span class="w"> </span><span class="s2">&quot;</span><span class="si">${</span><span class="nv">PSPCZ_CACHE_HOST_DIR</span><span class="si">}</span><span class="s2">.old&quot;</span>

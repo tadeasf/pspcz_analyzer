@@ -1162,17 +1162,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#runtime-config-servicesruntime_configpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Runtime Config (services/runtime_config.py)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#pipeline-lock-servicespipeline_lockpy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4481,34 +4470,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../reference/pspcz_analyzer/services/runtime_config/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    runtime_config
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../reference/pspcz_analyzer/services/search_docs/" class="md-nav__link">
         
   
@@ -4690,7 +4651,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1_15_39" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1_15_38" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4712,14 +4673,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_1_15_39" id="__nav_3_1_15_39_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_1_15_38" id="__nav_3_1_15_38_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="4" aria-labelledby="__nav_3_1_15_39_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_1_15_39">
+        <nav class="md-nav" data-md-level="4" aria-labelledby="__nav_3_1_15_38_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_1_15_38">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4861,7 +4822,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1_15_39_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1_15_38_5" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -4883,14 +4844,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_3_1_15_39_5" id="__nav_3_1_15_39_5_label" tabindex="0">
+              <label class="md-nav__link " for="__nav_3_1_15_38_5" id="__nav_3_1_15_38_5_label" tabindex="0">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="5" aria-labelledby="__nav_3_1_15_39_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_3_1_15_39_5">
+        <nav class="md-nav" data-md-level="5" aria-labelledby="__nav_3_1_15_38_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_1_15_38_5">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -6165,17 +6126,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#runtime-config-servicesruntime_configpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Runtime Config (services/runtime_config.py)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#pipeline-lock-servicespipeline_lockpy" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6718,13 +6668,11 @@
 <li>IP whitelist via <code>ADMIN_ALLOWED_IPS</code> (supports CIDR notation)</li>
 </ul>
 <h3 id="routes-adminroutespy">Routes (<code>admin/routes.py</code>)<a class="headerlink" href="#routes-adminroutespy" title="Permanent link">&para;</a></h3>
-<p>Dashboard, pipeline management, runtime config editor, and log viewer. See <a href="../routes/#admin-routes-port-8001">Routes</a> for full endpoint listing.</p>
+<p>Dashboard, pipeline management, current settings, and log viewer. See <a href="../routes/#admin-routes-port-8001">Routes</a> for full endpoint listing.</p>
 <h3 id="log-streaming-adminlog_streampy">Log Streaming (<code>admin/log_stream.py</code>)<a class="headerlink" href="#log-streaming-adminlog_streampy" title="Permanent link">&para;</a></h3>
 <p>Real-time log broadcasting via Server-Sent Events (SSE). The <code>LogBroadcaster</code> captures loguru output and streams it to connected admin clients.</p>
 <h3 id="pipeline-history-adminpipeline_historypy">Pipeline History (<code>admin/pipeline_history.py</code>)<a class="headerlink" href="#pipeline-history-adminpipeline_historypy" title="Permanent link">&para;</a></h3>
 <p>Tracks pipeline run history (start time, duration, status, errors). Stored on <code>app.state.pipeline_history</code> and accessible via the admin API.</p>
-<h3 id="runtime-config-servicesruntime_configpy">Runtime Config (<code>services/runtime_config.py</code>)<a class="headerlink" href="#runtime-config-servicesruntime_configpy" title="Permanent link">&para;</a></h3>
-<p>Dataclass-based runtime configuration that can be edited via the admin UI without restart. Persisted as JSON in the cache directory. Includes LLM provider/model settings, processing toggles, and feature flags.</p>
 <h3 id="pipeline-lock-servicespipeline_lockpy">Pipeline Lock (<code>services/pipeline_lock.py</code>)<a class="headerlink" href="#pipeline-lock-servicespipeline_lockpy" title="Permanent link">&para;</a></h3>
 <p>Global asyncio lock ensuring only one pipeline runs at a time. Tracks the current pipeline's type, period, and start time.</p>
 <h2 id="security-middleware">Security &amp; Middleware<a class="headerlink" href="#security-middleware" title="Permanent link">&para;</a></h2>
