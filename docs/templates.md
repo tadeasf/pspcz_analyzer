@@ -151,7 +151,7 @@ Admin-specific base template with sidebar navigation (Dashboard, Pipelines, Conf
 | `login.html`                 | Admin login form (username + password)                         |
 | `dashboard.html`             | System overview: loaded periods, cache size, disk space, LLM   |
 | `pipelines.html`             | Pipeline management: start/stop, progress bars, run history    |
-| `config.html`                | Runtime config editor: LLM provider, model, feature toggles    |
+| `config.html`                | Settings from `.env`, read-only                                |
 
 ### Admin Partials
 

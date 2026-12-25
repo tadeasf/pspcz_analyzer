@@ -113,7 +113,7 @@ Bills with a consolidated amendment document (history "zpracovány jako tisk N/X
 ### Admin Dashboard (`admin/`)
 
 Password-protected admin interface (bcrypt auth + session cookies):
-- **`admin/routes.py`** — Dashboard, config editor, log streaming, pipeline control
+- **`admin/routes.py`** - Dashboard, settings page (read-only values from `config.py`, i.e. `.env`), log streaming, pipeline control
 - **`admin/auth.py`** — `AdminAuthMiddleware` with IP whitelist + session management
 - **`admin/log_stream.py`** — Captures every backend log line (INFO and up; uvicorn/httpx only from WARNING) into a 20000-line buffer: live SSE panel on the pipelines page (pipeline tags + warnings) and `search_entries` for the logs page. The sink runs in pipeline threads and hands lines to the event loop with `call_soon_threadsafe`
 - **`admin/logs_routes.py`** - `/admin/logs`: log search (words, level, source = leading `[tag]` or module) and the LLM status card (also on the dashboard) from `health.failures.snapshot()`: requests in flight, answered / failed / rejected since start, last answer, last failure, last availability test, "Test now" (one test completion)

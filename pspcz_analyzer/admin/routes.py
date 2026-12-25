@@ -1,7 +1,6 @@
-"""Admin dashboard routes – pipeline management, config editor, log viewer."""
+"""Admin dashboard routes – pipeline management, settings, log viewer."""
 
 import asyncio
-import contextlib
 import shutil
 import time
 from pathlib import Path
@@ -11,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from loguru import logger
 
+from pspcz_analyzer import config
 from pspcz_analyzer.admin.auth import (
     _SESSION_COOKIE,
     create_session_cookie,
@@ -38,17 +38,39 @@ from pspcz_analyzer.rate_limit import limiter
 from pspcz_analyzer.services.amendments.progress import AmendmentStatus
 from pspcz_analyzer.services.data_service import DataService
 from pspcz_analyzer.services.pipeline_lock import pipeline_lock
-from pspcz_analyzer.services.runtime_config import (
-    RuntimeConfig,
-    apply_runtime_config,
-    load_runtime_config,
-    save_runtime_config,
-)
 
 router = APIRouter(prefix="/admin")
 
 ADMIN_TEMPLATES_DIR = Path(__file__).parent / "templates"
 templates = Jinja2Templates(directory=str(ADMIN_TEMPLATES_DIR))
+
+# Names in config.py, the same as in .env, shown on the settings page
+_SETTINGS: dict[str, tuple[str, ...]] = {
+    "LLM": (
+        "LLM_PROVIDER",
+        "OPENAI_BASE_URL",
+        "OPENAI_MODEL",
+        "OPENAI_API_KEY",
+        "OLLAMA_BASE_URL",
+        "OLLAMA_MODEL",
+        "OLLAMA_API_KEY",
+        "LLM_ENABLE_THINKING",
+        "LLM_MAX_OUTPUT_TOKENS",
+        "LLM_CONCURRENCY",
+        "LLM_STRUCTURED_OUTPUT",
+        "LLM_EMPTY_RETRIES",
+    ),
+    "Processing": (
+        "AI_PERIODS_LIMIT",
+        "TISK_SHORTENER",
+        "VERSION_DIFF_MAX_PAIRS",
+        "AMENDMENTS_ENABLED",
+        "DEV_SKIP_CLASSIFY_AND_SUMMARIZE",
+        "DEV_SKIP_VERSION_DIFFS",
+        "DEV_SKIP_AMENDMENTS",
+    ),
+    "Daily refresh": ("DAILY_REFRESH_ENABLED", "DAILY_REFRESH_HOUR"),
+}
 
 # ── Jinja2 globals: stage labels + helpers ───────────────────────
 
@@ -200,7 +222,6 @@ async def dashboard(request: Request) -> HTMLResponse:
     """Admin dashboard overview."""
     svc = request.app.state.data
     pipeline_info = pipeline_lock.current
-    config = load_runtime_config(svc.cache_dir)
 
     return templates.TemplateResponse(
         request,
@@ -213,10 +234,10 @@ async def dashboard(request: Request) -> HTMLResponse:
             "available_periods": svc.available_periods,
             "cache_size_mb": await asyncio.to_thread(_cache_size_mb, svc.cache_dir),
             "disk_free_gb": _disk_free_gb(svc.cache_dir),
-            "llm_provider": config.llm_provider,
-            "llm_model": config.ollama_model
-            if config.llm_provider == "ollama"
-            else config.openai_model,
+            "llm_provider": config.LLM_PROVIDER,
+            "llm_model": config.OLLAMA_MODEL
+            if config.LLM_PROVIDER == "ollama"
+            else config.OPENAI_MODEL,
         },
     )
 
@@ -507,7 +528,7 @@ async def pipeline_logs_sse() -> StreamingResponse:
     )
 
 
-# ── Config editor ────────────────────────────────────────────────
+# ── Settings page ────────────────────────────────────────────────
 
 
 @router.get("/quality", response_class=HTMLResponse)
@@ -532,66 +553,34 @@ async def quality_page(request: Request, period: int = DEFAULT_PERIOD) -> HTMLRe
     )
 
 
+def _setting(name: str) -> str:
+    """A value from config.py as the settings page shows it; an API key only as set or not."""
+    value = getattr(config, name)
+    if name.endswith("_API_KEY"):
+        return "set" if value else "not set"
+    match value:
+        case bool():
+            return "1" if value else "0"
+        case "":
+            return "not set"
+        case _:
+            return str(value)
+
+
 @router.get("/config", response_class=HTMLResponse)
 async def config_page(request: Request) -> HTMLResponse:
-    """Runtime config editor page."""
-    svc = request.app.state.data
-    config = load_runtime_config(svc.cache_dir)
-
+    """Settings the backend started with, read-only: they come from ``.env``."""
     return templates.TemplateResponse(
         request,
         "config.html",
         {
             "admin_user": get_session_username(request),
-            "config": config.to_dict(mask_secrets=True),
+            "groups": {
+                title: {name: _setting(name) for name in names}
+                for title, names in _SETTINGS.items()
+            },
         },
     )
-
-
-@router.get("/api/config")
-async def get_config(request: Request) -> dict:
-    """Read runtime config (secrets masked)."""
-    svc = request.app.state.data
-    config = load_runtime_config(svc.cache_dir)
-    return config.to_dict(mask_secrets=True)
-
-
-@router.post("/api/config")
-@limiter.limit("10/minute")
-async def update_config(request: Request) -> dict:
-    """Update runtime config from form data."""
-    svc = request.app.state.data
-    form = await request.form()
-    current = load_runtime_config(svc.cache_dir)
-
-    # Update fields from form (skip masked secrets)
-    for field_name in RuntimeConfig.__dataclass_fields__:
-        if field_name.startswith("_"):
-            continue
-        value = form.get(field_name)
-        if value is None:
-            # Checkboxes: absent = False
-            if isinstance(getattr(current, field_name), bool):
-                setattr(current, field_name, False)
-            continue
-        if value == "***":
-            continue  # Skip masked secrets
-
-        str_value = str(value)
-        field_type = type(getattr(current, field_name))
-        match field_type.__name__:
-            case "bool":
-                setattr(current, field_name, str_value in ("true", "1", "on"))
-            case "int":
-                with contextlib.suppress(ValueError):
-                    setattr(current, field_name, int(str_value))
-            case _:
-                setattr(current, field_name, str_value)
-
-    save_runtime_config(current, svc.cache_dir)
-    apply_runtime_config(current)
-
-    return {"status": "ok", "config": current.to_dict(mask_secrets=True)}
 
 
 # ── Manual refresh ───────────────────────────────────────────────

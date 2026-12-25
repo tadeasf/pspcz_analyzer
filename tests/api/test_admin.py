@@ -1,6 +1,7 @@
 """End-to-end tests for admin auth: IP whitelist, XFF spoofing, login, CSRF, masking."""
 
 import json
+import re
 from contextlib import asynccontextmanager
 from unittest.mock import MagicMock
 
@@ -9,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.types import Receive, Scope, Send
 
+from pspcz_analyzer import config
 from pspcz_analyzer.admin import auth, routes
 from pspcz_analyzer.main_backend import app as backend_app
 from pspcz_analyzer.proxy import parse_ip_networks
@@ -203,22 +205,22 @@ def test_logout_allowed_same_origin(client, session_cookie):
     assert response.status_code == 303
 
 
-# ── Config editor secret masking ─────────────────────────────────
+# ── Settings page ────────────────────────────────────────────────
 
 
-def test_config_endpoint_masks_secrets(client, session_cookie, mock_data_service):
-    secret = "super-secret-api-key-123"
-    config_path = mock_data_service.cache_dir / "runtime_config.json"
-    config_path.write_text(
-        json.dumps({"openai_api_key": secret, "llm_provider": "openai"}), encoding="utf-8"
-    )
+def test_config_page_shows_env_values_without_the_key(client, session_cookie, monkeypatch):
+    """The page used to save values nothing read: the AI kept using the model from .env."""
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "super-secret-api-key-123")
+    monkeypatch.setattr(config, "OPENAI_MODEL", "model-from-env")
+    monkeypatch.setattr(config, "LLM_ENABLE_THINKING", "0")
     client.cookies.set(auth._SESSION_COOKIE, session_cookie[auth._SESSION_COOKIE])
 
-    response = client.get("/admin/api/config")
-    assert response.status_code == 200
-    payload = response.json()
-    assert payload["openai_api_key"] == "***"
-    assert secret not in response.text
+    page = client.get("/admin/config").text
+    assert "model-from-env" in page
+    assert re.search(r"LLM_ENABLE_THINKING</code></td><td>0</td>", page)
+    assert re.search(r"OPENAI_API_KEY</code></td><td>set</td>", page)
+    assert "super-secret" not in page
+    assert "<form" not in page.split("page-header")[1]
 
 
 class TestCorrections:

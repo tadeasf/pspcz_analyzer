@@ -422,7 +422,7 @@ Password-protected admin interface running on a separate port (default 8001).
 
 ### Routes (`admin/routes.py`)
 
-Dashboard, pipeline management, runtime config editor, and log viewer. See [Routes](routes.md#admin-routes-port-8001) for full endpoint listing.
+Dashboard, pipeline management, current settings, and log viewer. See [Routes](routes.md#admin-routes-port-8001) for full endpoint listing.
 
 ### Log Streaming (`admin/log_stream.py`)
 
@@ -431,10 +431,6 @@ Real-time log broadcasting via Server-Sent Events (SSE). The `LogBroadcaster` ca
 ### Pipeline History (`admin/pipeline_history.py`)
 
 Tracks pipeline run history (start time, duration, status, errors). Stored on `app.state.pipeline_history` and accessible via the admin API.
-
-### Runtime Config (`services/runtime_config.py`)
-
-Dataclass-based runtime configuration that can be edited via the admin UI without restart. Persisted as JSON in the cache directory. Includes LLM provider/model settings, processing toggles, and feature flags.
 
 ### Pipeline Lock (`services/pipeline_lock.py`)
 

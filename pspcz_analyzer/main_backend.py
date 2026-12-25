@@ -20,10 +20,6 @@ from pspcz_analyzer.logging_config import setup_logging
 from pspcz_analyzer.rate_limit import html_rate_limit_exceeded_handler, limiter
 from pspcz_analyzer.services.daily_refresh_service import DailyRefreshService
 from pspcz_analyzer.services.data_service import DataService
-from pspcz_analyzer.services.runtime_config import (
-    apply_runtime_config,
-    load_runtime_config,
-)
 
 setup_logging()
 
@@ -33,14 +29,10 @@ async def lifespan(app: FastAPI):
     """Initialize pipeline data service, log broadcaster, and daily refresh."""
     # First, so the admin logs page also has the startup lines
     log_broadcaster.start()
-    # Load and apply runtime config overrides
     if not ADMIN_PASSWORD_HASH:
         logger.warning("ADMIN_PASSWORD_HASH not set – admin login will reject all passwords")
 
     svc = DataService()
-    runtime_config = load_runtime_config(svc.cache_dir)
-    apply_runtime_config(runtime_config)
-
     svc.initialize(period=DEFAULT_PERIOD)
     app.state.data = svc
     app.state.pipeline_history = PipelineHistory()

@@ -70,7 +70,7 @@ and verifies the remote checksum before declaring success.
 | `--remote-dir DIR`       | `~/cache-upload`                   | Remote staging directory                             |
 | `--extract`              | off                                | Extract after verified upload                        |
 | `--remote-cache-dir DIR` | — (required with `--extract`)      | Absolute remote `PSPCZ_CACHE_DIR` to extract into    |
-| `--clobber-state`        | off                                | Also overwrite `runtime_config.json` / `pipeline_history.json` |
+| `--clobber-state`        | off                                | Also overwrite `pipeline_history.json` |
 | `--attempts N`           | `10`                               | Max transfer attempts before giving up               |
 | `--dry-run`              | off                                | Preflight + simulated rsync only                     |
 
@@ -100,18 +100,13 @@ tar xzf ~/cache-upload/pspcz-cache-*.tar.gz -C "$PSPCZ_CACHE_HOST_DIR"
 docker compose up -d
 ```
 
-### State files: `runtime_config.json` / `pipeline_history.json`
+### State file: `pipeline_history.json`
 
-The archive contains the *build machine's* `runtime_config.json` (admin
-config-editor state, including LLM provider/model settings) and
-`pipeline_history.json`. Extracting them over production would **silently
-replace production's configuration**.
-
-- `scripts/upload_cache.sh --extract` **excludes both files by default**.
-  Pass `--clobber-state` only when you deliberately want a full reset.
-- For manual `tar` extraction, exclude them explicitly if production already
-  has config you want to keep:
-  `tar xzf archive.tar.gz --exclude=runtime_config.json --exclude=pipeline_history.json -C "$DIR"`
+The archive contains the *build machine's* `pipeline_history.json` (the run
+history shown in the admin). `scripts/upload_cache.sh --extract` **excludes it
+by default**; pass `--clobber-state` only when you deliberately want a full reset.
+For manual extraction:
+`tar xzf archive.tar.gz --exclude=pipeline_history.json -C "$DIR"`
 
 ### Rollback
 

@@ -22,10 +22,9 @@
 #   --remote-dir DIR        Remote staging directory (default: ~/cache-upload)
 #   --extract               After verified upload, extract into --remote-cache-dir
 #   --remote-cache-dir DIR  Absolute remote cache dir to extract into (PSPCZ_CACHE_DIR)
-#   --clobber-state         With --extract: also overwrite runtime_config.json and
-#                           pipeline_history.json (default: preserved — the archive
-#                           carries the build machine's copies, which would silently
-#                           replace production's LLM/provider configuration)
+#   --clobber-state         With --extract: also overwrite pipeline_history.json
+#                           (default: preserved, the archive carries the build
+#                           machine's copy)
 #   --attempts N            Max transfer attempts before giving up (default: 10)
 #   --dry-run               Run preflight and a simulated rsync; change nothing
 #   --help, -h              Show this help
@@ -249,8 +248,8 @@ extract() {
 
     local excludes=()
     if [[ "$CLOBBER_STATE" -eq 0 ]]; then
-        excludes=(--exclude=runtime_config.json --exclude=pipeline_history.json)
-        log "Preserving production runtime_config.json / pipeline_history.json (override: --clobber-state)."
+        excludes=(--exclude=pipeline_history.json)
+        log "Preserving production pipeline_history.json (override: --clobber-state)."
     fi
 
     remote "mkdir -p '$REMOTE_CACHE_DIR'"
