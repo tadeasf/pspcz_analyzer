@@ -24,6 +24,8 @@ from pspcz_analyzer.services.amendments import pipeline as amendment_pipeline
 from pspcz_analyzer.services.amendments import steno_scraper
 from pspcz_analyzer.services.amendments.steno_changes import load_changes, mark_read
 from pspcz_analyzer.services.amendments.summary_carry import carry_summaries
+from pspcz_analyzer.services.cancellation import PipelineCancelled
+from pspcz_analyzer.services.llm import helpers
 from pspcz_analyzer.services.overrides import load_overrides, set_override
 from pspcz_analyzer.services.vote_steno_changes import quote_status
 from tests.fixtures.sample_data import make_mp_info, make_mp_votes, make_void_votes, make_votes
@@ -242,3 +244,31 @@ def test_changed_steno_invalidates_the_bill_summaries_and_reviews(tmp_path: Path
     mark_read(tmp_path, 10, used)
     assert ps.stale_pages(sdir, 7) == set()
     assert amendment_pipeline._drop_changed(tmp_path, 10, used, previous) == previous
+
+
+def test_a_stopped_sitting_keeps_its_answers(monkeypatch, tmp_path: Path) -> None:
+    """The file of a sitting was written only at its end: a restart lost hours of answers."""
+    pages = [("s001053.htm", _page("p10_s001053_now.htm"))]
+    votes = _votes([(86335, 1, 9), (86336, 1, 10)])
+    out = tmp_path / "1.json"
+    asked: list[int] = []
+
+    def ask(llm, text, span, cislo, bod, *rest) -> dict:
+        asked.append(cislo)
+        return {"question": f"Otázka {cislo}", "quote": "", "status": "ok", "pro": "ano"}
+
+    def stop_after_the_first() -> None:
+        if asked:
+            raise PipelineCancelled(10)
+
+    monkeypatch.setattr(helpers, "LLM_CONCURRENCY", 1)
+    monkeypatch.setattr(vote_steno, "_ask", ask)
+    monkeypatch.setattr(vote_steno, "sitting_pages", lambda *a, **k: (pages, {}))
+    args = (_LLM(), 10, 1, votes, tmp_path, out)
+    with pytest.raises(PipelineCancelled):
+        vote_steno._sitting_records(*args, stop_after_the_first)  # type: ignore[arg-type]
+    assert len(json.loads(out.read_text(encoding="utf-8"))) == 1
+
+    records, _ = vote_steno._sitting_records(*args)  # type: ignore[arg-type]
+    assert asked == [9, 10]  # the first one is not asked again
+    assert {r["question"] for r in records.values()} == {"Otázka 9", "Otázka 10"}

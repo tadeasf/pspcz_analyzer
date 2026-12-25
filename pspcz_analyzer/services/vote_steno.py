@@ -16,7 +16,7 @@ differs from ``hl_hlasovani``.
 import hashlib
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +32,7 @@ from pspcz_analyzer.services.amendments.steno_scraper import (
     PSP_STENO_BASE_TEMPLATE,
     _steno_cache_dir,
 )
-from pspcz_analyzer.services.llm import LLMClient, create_llm_client, llm_map
+from pspcz_analyzer.services.llm import LLMClient, create_llm_client, llm_map, save_along
 from pspcz_analyzer.services.llm.helpers import _sanitize_llm_input
 from pspcz_analyzer.services.llm.prompts import (
     VOTE_KINDS,
@@ -182,8 +182,11 @@ def _sitting_records(
     votes: pl.DataFrame,
     cache_dir: Path,
     out_path: Path,
+    cancel_check: Callable[[], None] | None = None,
 ) -> tuple[dict[str, dict], set[int]]:
     """Records for one sitting, reusing unchanged ones from ``out_path``.
+
+    Answers are written to ``out_path`` as they come, so a stopped run does not ask again.
 
     Returns:
         ``(records, anchored vote ids)``.
@@ -232,17 +235,29 @@ def _sitting_records(
 
     failed: set[str] = set()
 
-    def _fill(item: tuple[str, dict]) -> None:
+    def _fill(item: tuple[str, dict]) -> str:
+        if cancel_check:
+            cancel_check()
         vid, rec = item
         try:
             rec.update(_ask(llm, text, spans[int(vid)], rec["cislo"], bods[int(vid)] or ""))
         except NoAnswer:
             failed.add(vid)
+        return vid
 
-    list(llm_map(_fill, todo))
-    _second_pass(
-        llm, text, spans, records, [vid for vid, _ in todo if vid not in failed], bods, failed
-    )
+    answered = dict(old)
+
+    def _save() -> None:
+        write_json_atomic(answered, out_path)
+
+    for vid in save_along(llm_map(_fill, todo), _save):
+        # an unknown vote still waits for the second pass: a stored one would never get it
+        if vid not in failed and records[vid]["status"] != "unknown":
+            answered[vid] = records[vid]
+    asked = [vid for vid, _ in todo if vid not in failed]
+    second = _second_pass(llm, text, spans, records, asked, bods, failed, cancel_check)
+    for vid in save_along(second, _save):
+        answered[vid] = records[vid]
     for vid in failed:
         # keep the old record if there is one (its sha no longer matches, so it is asked again)
         if vid in old:
@@ -277,11 +292,15 @@ def _second_pass(
     asked: list[str],
     bods: dict[int, str],
     failed: set[str],
-) -> None:
+    cancel_check: Callable[[], None] | None = None,
+) -> Iterator[str]:
     """Re-ask unknown votes with the questions of the votes just before them.
 
     "A teď o mém návrhu" after a series of votes is answerable once the model knows
     which proposals were already voted on. A vote whose call fails joins ``failed``.
+
+    Yields:
+        Every vote asked again and answered.
     """
     order = sorted(records, key=lambda v: records[v]["cislo"])
     for vid in sorted(asked, key=lambda v: records[v]["cislo"]):
@@ -295,12 +314,16 @@ def _second_pass(
             if records[b].get("status") in ("ok", "uncertain")
         ]
         if recent:
+            if cancel_check:
+                cancel_check()
             try:
                 rec.update(
                     _ask(llm, text, spans[int(vid)], rec["cislo"], bods[int(vid)] or "", recent)
                 )
             except NoAnswer:
                 failed.add(vid)
+            else:
+                yield vid
 
 
 def generate_vote_steno_sync(
@@ -336,7 +359,7 @@ def generate_vote_steno_sync(
         out_dir = cache_dir / speeches.VOTE_STENO_DIR / str(period)
         sitting_votes = votes.filter(pl.col("schuze") == schuze)
         records, anchored = _sitting_records(
-            llm, period, schuze, sitting_votes, cache_dir, out_dir / f"{schuze}.json"
+            llm, period, schuze, sitting_votes, cache_dir, out_dir / f"{schuze}.json", cancel_check
         )
         if records:
             write_json_atomic(records, out_dir / f"{schuze}.json")

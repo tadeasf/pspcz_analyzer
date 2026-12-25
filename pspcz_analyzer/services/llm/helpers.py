@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
@@ -135,6 +136,36 @@ def create_llm_client() -> LLMClient:
         case _:
             msg = f"Unknown LLM_PROVIDER={LLM_PROVIDER!r}. Use 'ollama' or 'openai'."
             raise ValueError(msg)
+
+
+# Not more often: the site drops its cached pages whenever an output file changes
+SAVE_EVERY_SECONDS = 300.0
+
+
+def save_along[R](results: Iterator[R], save: Callable[[], None]) -> Iterator[R]:
+    """Pass results on and store them now and then, so a stopped run loses only minutes.
+
+    Args:
+        results: Finished results, e.g. from ``llm_map``.
+        save: Stores what the caller has taken so far. Called at most once per
+            ``SAVE_EVERY_SECONDS`` and at the end, also after an error or a cancellation.
+
+    Yields:
+        The results, unchanged.
+    """
+    unsaved = False
+    saved_at = time.monotonic()
+    try:
+        for result in results:
+            unsaved = True
+            yield result
+            if time.monotonic() - saved_at >= SAVE_EVERY_SECONDS:
+                save()
+                unsaved = False
+                saved_at = time.monotonic()
+    finally:
+        if unsaved:
+            save()
 
 
 def llm_map[T, R](fn: Callable[[T], R], items: Iterable[T]) -> Iterator[R]:

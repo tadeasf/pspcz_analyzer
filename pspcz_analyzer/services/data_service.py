@@ -68,9 +68,9 @@ class DataService(DataReader, PeriodRunsMixin):
         Args:
             period: Electoral period number.
             mode: Pipeline execution mode.
-            refresh_active: When True, re-process active (non-terminal) bills even
+            refresh_active: When True, scrape active (non-terminal) bills again even
                 if cached – used by the daily refresh to pick up new legislative
-                steps, amendments and version diffs.
+                steps, amendments and versions.
 
         Returns:
             True if a background task was created, False if preconditions not met.
@@ -208,7 +208,10 @@ class DataService(DataReader, PeriodRunsMixin):
         return True
 
     def start_all_tisk_pipelines(self) -> None:
-        """Kick off sequential background tisk processing for ALL periods (newest first).
+        """Kick off sequential background tisk processing at startup (newest period first).
+
+        Periods waiting in the period queue are left to it: it goes on where the restart
+        stopped it, and a paused queue stays paused.
 
         Does not require periods to be loaded – uses the shared tisky table
         to get ct numbers. When a period completes, updates in-memory data
@@ -238,6 +241,10 @@ class DataService(DataReader, PeriodRunsMixin):
                 AI_PERIODS_LIMIT,
                 skipped,
             )
+
+        period_ct = [(p, cts) for p, cts in period_ct if p not in self.queue.state.pending]
+        if not period_ct:
+            return
 
         def _on_complete(
             p: int,
@@ -358,8 +365,8 @@ class DataService(DataReader, PeriodRunsMixin):
 
             # 5. Re-run the tisk + amendment pipelines for the current period in
             #    refresh mode: brand-new tisky are processed and active (non-terminal)
-            #    bills are re-scraped/re-analyzed so new laws and freshly voted
-            #    amendments are picked up. Terminal bills stay served from cache.
+            #    bills are re-scraped so new laws and freshly voted amendments are
+            #    picked up. Only new texts go to the AI.
             self.start_tisk_pipeline(DEFAULT_PERIOD, mode=TiskMode.FULL, refresh_active=True)
 
             logger.info("[daily-refresh] Full data refresh complete")

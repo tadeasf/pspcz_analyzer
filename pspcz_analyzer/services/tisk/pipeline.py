@@ -80,10 +80,10 @@ class TiskPipelineService:
     ) -> None:
         """Start background processing for a period. Idempotent – skips if already running.
 
-        When *refresh_active* is True, cached metadata, sub-tisk versions and AI
-        outputs are re-generated for bills whose status is still active
-        (not terminal) – used by the daily refresh to pick up new legislative
-        steps, amendments and version diffs without re-processing finished bills.
+        When *refresh_active* is True, cached metadata and sub-tisk versions are
+        scraped again for bills whose status is still active (not terminal) – used by
+        the daily refresh to pick up new legislative steps, amendments and versions.
+        The AI stages process only what has no output yet, like in any other run.
         """
         if period in self._tasks and not self._tasks[period].done():
             logger.debug("Tisk pipeline already running for period {}", period)
@@ -495,7 +495,6 @@ class TiskPipelineService:
                         self.cache_dir,
                         progress_callback=_classify_cb,
                         cancel_check=cancel_check,
-                        force_cts=active_cts,
                     )
                     self._check_period_cancelled(period)
                     self._set_stage(period, PipelineStage.CONSOLIDATE_TOPICS)
@@ -545,7 +544,6 @@ class TiskPipelineService:
                         self.cache_dir,
                         progress_callback=_diffs_cb,
                         cancel_check=cancel_check,
-                        force_cts=active_cts,
                     )
 
             self._set_period_status(period, PeriodStatus.COMPLETED)

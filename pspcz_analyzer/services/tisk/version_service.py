@@ -16,6 +16,7 @@ from pspcz_analyzer.config import (
     TISKY_VERSION_DIFFS_DIR,
     VERSION_DIFF_MAX_PAIRS,
 )
+from pspcz_analyzer.fileio import write_text_atomic
 from pspcz_analyzer.services import llm_issues
 from pspcz_analyzer.services.llm import LLMClient, create_llm_client, llm_map
 from pspcz_analyzer.services.tisk.io import (
@@ -104,8 +105,8 @@ def download_subtisk_versions_sync(
                 time.sleep(PSP_REQUEST_DELAY)
 
                 # Extract text if PDF downloaded
-                if pdf:
-                    _extract_subtisk_text(pdf, text_dir, ct, v)
+                if pdf and _extract_subtisk_text(pdf, text_dir, ct, v):
+                    _drop_later_diffs(scan_dir.parent / TISKY_VERSION_DIFFS_DIR, ct, v.ct1)
 
             vd = asdict(v)
             version_dicts.append(vd)
@@ -131,8 +132,21 @@ def download_subtisk_versions_sync(
     return result
 
 
-def _extract_subtisk_text(pdf: Path, text_dir: Path, ct: int, v: SubTiskVersion) -> None:
-    """Extract text from a sub-tisk PDF and update the version's flags."""
+def _drop_later_diffs(diff_dir: Path, ct: int, ct1: int) -> None:
+    """Remove diffs of versions after ``ct1``, whose text came late: they compare without it."""
+    for path in diff_dir.glob(f"{ct}_*.txt"):
+        version = path.stem.split("_")[1]
+        if version.isdigit() and int(version) > ct1:
+            path.unlink()
+
+
+def _extract_subtisk_text(pdf: Path, text_dir: Path, ct: int, v: SubTiskVersion) -> bool:
+    """Extract text from a sub-tisk PDF and update the version's flags.
+
+    Returns:
+        Whether a new text was stored.
+    """
+    new = False
     txt_dest = text_dir / f"{ct}_{v.ct1}.txt"
     txt_dest.parent.mkdir(parents=True, exist_ok=True)
     if not txt_dest.exists():
@@ -142,8 +156,8 @@ def _extract_subtisk_text(pdf: Path, text_dir: Path, ct: int, v: SubTiskVersion)
             doc.close()
             text = "\n\n".join(pages)
             if text.strip():
-                txt_dest.write_text(text, encoding="utf-8")
-                v.has_text = True
+                write_text_atomic(text, txt_dest)
+                v.has_text = new = True
         except Exception:
             logger.opt(exception=True).warning(
                 "Failed to extract text from {}",
@@ -152,6 +166,7 @@ def _extract_subtisk_text(pdf: Path, text_dir: Path, ct: int, v: SubTiskVersion)
     else:
         v.has_text = True
     v.has_pdf = True
+    return new
 
 
 def analyze_version_diffs_sync(
@@ -160,17 +175,11 @@ def analyze_version_diffs_sync(
     cache_dir: Path,
     progress_callback: Callable[[int, int], None] | None = None,
     cancel_check: Callable[[], None] | None = None,
-    force_cts: set[int] | None = None,
 ) -> tuple[dict[str, str], dict[str, str]]:
-    """Run LLM comparison on consecutive sub-tisk versions.
-
-    Args:
-        force_cts: Tisk numbers whose diffs should be recomputed even if cached
-            (used by the daily refresh for active bills).
+    """Run LLM comparison on consecutive sub-tisk versions that have no diff yet.
 
     Returns ({"{ct}_{ct1}": diff_cs}, {"{ct}_{ct1}": diff_en}).
     """
-    force_cts = force_cts or set()
     llm = create_llm_client()
     if not llm.is_available():
         llm_issues.record(
@@ -214,17 +223,17 @@ def analyze_version_diffs_sync(
         diff_key = f"{ct}_{ct1_new}"
         diff_file = diff_dir / f"{diff_key}.txt"
         diff_file_en = diff_dir / f"{diff_key}_en.txt"
-        # Check cache – both CS and EN (forced cts always recompute)
-        if diff_file.exists() and ct not in force_cts:
+        # Check cache – both CS and EN
+        if diff_file.exists():
             en = diff_file_en.read_text(encoding="utf-8") if diff_file_en.exists() else ""
             return diff_key, diff_file.read_text(encoding="utf-8"), en
         summaries = _compare_version_pair_bilingual(
             llm, path_old, path_new, ct1_old, ct1_new, period, ct
         )
         if summaries["cs"]:
-            diff_file.write_text(summaries["cs"], encoding="utf-8")
+            write_text_atomic(summaries["cs"], diff_file)
         if summaries["en"]:
-            diff_file_en.write_text(summaries["en"], encoding="utf-8")
+            write_text_atomic(summaries["en"], diff_file_en)
         return diff_key, summaries["cs"], summaries["en"]
 
     for pairs_done, (diff_key, cs, en) in enumerate(llm_map(_one, pairs), 1):
