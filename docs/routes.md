@@ -200,7 +200,7 @@ The admin backend runs on a separate port (default 8001) with IP whitelist + pas
 | --------------------- | ------------------------------------------------- |
 | `/admin/`             | Dashboard — system overview, cache size, LLM info |
 | `/admin/pipelines`    | Pipeline management — start, stop, monitor        |
-| `/admin/config`       | Runtime config editor — LLM settings, toggles     |
+| `/admin/config`       | Settings from `.env`, read-only (LLM, processing) |
 | `/admin/logs`         | Searchable backend logs (words, level, source) and the LLM status card |
 | `/admin/logs`         | Searchable backend logs (words, level, source) and the LLM status card |
 
@@ -215,8 +215,6 @@ The admin backend runs on a separate port (default 8001) with IP whitelist + pas
 | `/admin/api/pipeline/status`           | GET    | Current pipeline status as JSON             |
 | `/admin/api/pipeline/history`          | GET    | Recent pipeline run history                 |
 | `/admin/api/pipeline/logs`             | GET    | SSE endpoint for real-time log streaming    |
-| `/admin/api/config`                    | GET    | Read runtime config (secrets masked)        |
-| `/admin/api/config`                    | POST   | Update runtime config                       |
 | `/admin/api/refresh`                   | POST   | Trigger manual data refresh                 |
 | `/admin/api/health`                    | GET    | Admin backend health check                  |
 | `/admin/partials/pipeline-status`      | GET    | HTMX partial for pipeline progress polling  |

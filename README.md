@@ -28,7 +28,7 @@ Czech Parliamentary Voting Analyzer — an OSINT tool that downloads, parses, an
 - **Legislative Evolution** — bill version diffs, law changes, and related bills discovery
 - **Laws Browser** — searchable list of all parliamentary bills with detail pages showing sponsors, status, and legislative history
 - **Amendment Voting** — third-reading amendment analysis: per-amendment vote results, coalition breakdowns, government/opposition submitter tagging, and AI summaries
-- **Admin Dashboard** — password-protected backend (port 8001) for pipeline management, runtime config, searchable logs, LLM status, and system monitoring
+- **Admin Dashboard** - password-protected backend (port 8001) for pipeline management, current settings, searchable logs, LLM status, and system monitoring
 - **Docker** — containerized deployment with docker-compose
 - **Documentation** — project docs on [GitHub](https://tadeasf.github.io/pspcz_analyzer/)
 
@@ -201,7 +201,7 @@ upload wrapper:
 
 The script resumes interrupted transfers, retries with backoff, verifies the
 remote sha256, and — with `--extract` — preserves production's
-`runtime_config.json`/`pipeline_history.json` by default. See the
+`pipeline_history.json` by default. See the
 [deployment guide](https://tadeasf.github.io/pspcz_analyzer/deployment/)
 (`docs/deployment.md`) for the full workflow, overnight-tmux recipe, state
 file semantics, and rollback procedure.
@@ -271,7 +271,7 @@ A password-protected admin backend runs on a separate port (default 8001):
 - **Period queue** - queue several periods or the complete history for the full pipeline; pausable, goes on after a restart where it stopped (also after a failure), and always yields to the daily refresh
 - **LLM alerts** - the dashboard lists LLM work that did not go through (LLM down) with a Retry button
 - **Coverage** - per period, what is already cached (texts, topics, AI briefs, version diffs, vote questions, amendment summaries) and what is missing, with notes where an older period needs a special parser handler
-- **Runtime Config** — edit LLM provider, model, and processing settings without restart
+- **Configuration** - the settings the backend started with (LLM provider, model, thinking, processing), read-only; change them in `.env` and restart the backend
 - **Log Streaming** — real-time SSE-based log viewer
 - **System Status** — cache size, disk space, loaded periods, pipeline history
 - **Authentication** — bcrypt password + IP whitelist + session cookies + rate-limited login (5 attempts/minute)
