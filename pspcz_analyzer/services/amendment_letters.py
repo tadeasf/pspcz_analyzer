@@ -125,7 +125,7 @@ def bill_letters(bill: BillAmendmentData, coalition: frozenset[str]) -> list[dic
         One dict per letter with keys letter, amend, fate, side, voted_with.
     """
     bill_voted = bill.final_vote is not None or _only_procedure(bill)
-    unassigned = _unassigned(bill)
+    open_votes = [_named_in_document(v, bill) for v in _unassigned(bill)]
     letters: dict[str, dict] = {}
     for amend in bill.amendments:
         keys = _letter_keys(amend)
@@ -134,7 +134,7 @@ def bill_letters(bill: BillAmendmentData, coalition: frozenset[str]) -> list[dic
         if amend.is_leg_tech or amend.is_procedure or amend.is_final_vote or not keys:
             continue
         for key in keys:
-            all_assigned = not any(_can_concern(v, amend, bill) for v in unassigned)
+            all_assigned = not any(_can_concern(names, amend) for names in open_votes)
             fate = _fate(amend, bill_voted, all_assigned, bill.is_pending)
             # "A1, varianta I" and "A1, varianta II" are two votes on A1: one passed is enough
             if (
@@ -179,17 +179,26 @@ def unassigned_votes(bill: BillAmendmentData) -> int:
 
 def in_doubt(amend: AmendmentVote, bill: BillAmendmentData) -> bool:
     """Whether a vote of the 3rd reading we could not tie to any letter can be on this one."""
-    return any(_can_concern(v, amend, bill) for v in _unassigned(bill))
+    return any(_can_concern(_named_in_document(v, bill), amend) for v in _unassigned(bill))
 
 
-def _can_concern(vote: AmendmentVote, amend: AmendmentVote, bill: BillAmendmentData) -> bool:
+def _named_in_document(vote: AmendmentVote, bill: BillAmendmentData) -> list[str]:
+    """MPs a vote without a letter names; empty unless all of them submitted some letter."""
+    names = [n for n in vote.submitter_names if not is_committee_name(n)]
+    in_document = all(any(names_submitter(n, a) for a in bill.amendments) for n in names)
+    return names if in_document else []
+
+
+def _can_concern(names: list[str], amend: AmendmentVote) -> bool:
     """Whether a vote without a letter can be the vote on this letter.
 
     "Návrh pana poslance Onderky" is on one of Onderka's letters; the others are not in doubt.
+
+    Args:
+        names: ``_named_in_document`` of the vote; without names it can be any letter.
+        amend: The letter.
     """
-    names = [n for n in vote.submitter_names if not is_committee_name(n)]
-    in_document = names and all(any(names_submitter(n, a) for a in bill.amendments) for n in names)
-    return not in_document or any(names_submitter(n, amend) for n in names)
+    return not names or any(names_submitter(n, amend) for n in names)
 
 
 def tally(letters: list[dict]) -> dict:

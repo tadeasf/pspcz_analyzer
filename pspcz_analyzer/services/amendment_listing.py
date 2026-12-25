@@ -6,6 +6,7 @@ spans sittings; the letters of all entries are shown under one law.
 
 import re
 from collections.abc import Callable
+from functools import lru_cache
 
 import polars as pl
 
@@ -41,11 +42,22 @@ def pdf_url(bill: BillAmendmentData) -> str:
     return ""
 
 
+@lru_cache(maxsize=16)
+def _sd_lines(text: str) -> str:
+    """The lines with "SD" and their neighbours, all that ``_sd_numbers`` can match.
+
+    Cached because the letters of a law can share one text: 818 letters of 8/205 have
+    one of 546 000 characters.
+    """
+    return "\n".join(re.findall(r"^.*\s*SD\s*.*", text, re.MULTILINE))
+
+
 def _sd_numbers(letter: str, text: str) -> list[str]:
     """Sněmovní dokument numbers of a letter ("B1. SD 1731"), else all in its section.
 
     None for a numbered part without its own ("F5") when the other parts have theirs.
     """
+    text = _sd_lines(text)
     head = re.sub(r"^([A-Z])(\d+)$", r"\1\\.?\2", re.escape(letter))  # "G2" also as "G.2"
     own = re.findall(rf"^{head}\.?\s*SD\s*(\d+)", text, re.MULTILINE)
     if (
@@ -162,13 +174,19 @@ def _bill_date(bill: BillAmendmentData, dates: dict[int, str]) -> str:
     return next((dates[i] for i in ids if i in dates), "")
 
 
-def law_groups(data: PeriodData, lang: str = "cs", include_empty: bool = False) -> list[dict]:
+def law_groups(
+    data: PeriodData,
+    lang: str = "cs",
+    include_empty: bool = False,
+    only_ct: int | None = None,
+) -> list[dict]:
     """One group per law with all its letters, newest 3rd reading first.
 
     Args:
         data: Period data with amendment_data.
         lang: Language code for summaries.
         include_empty: Keep laws whose 3rd reading has no amendment letter.
+        only_ct: Only this law; a page of one law must not work out the whole period.
 
     Returns:
         Groups with ct, title, date, final_result, link, letters, unassigned.
@@ -177,7 +195,8 @@ def law_groups(data: PeriodData, lang: str = "cs", include_empty: bool = False) 
     women = _women(data)
     by_ct: dict[int, list[BillAmendmentData]] = {}
     for bill in sorted(data.amendment_data.values(), key=lambda b: (b.schuze, b.bod)):
-        by_ct.setdefault(bill.ct, []).append(bill)
+        if only_ct is None or bill.ct == only_ct:
+            by_ct.setdefault(bill.ct, []).append(bill)
 
     groups: list[dict] = []
     for ct, bills in by_ct.items():
@@ -362,7 +381,7 @@ def law_amendments(data: PeriodData, schuze: int, bod: int, lang: str = "cs") ->
     bill = data.get_amendments(schuze, bod)
     if bill is None:
         return None
-    group = next(g for g in law_groups(data, lang, include_empty=True) if g["ct"] == bill.ct)
+    (group,) = law_groups(data, lang, include_empty=True, only_ct=bill.ct)
     entries = [b for b in data.amendment_data.values() if b.ct == bill.ct]
     return {
         **group,
