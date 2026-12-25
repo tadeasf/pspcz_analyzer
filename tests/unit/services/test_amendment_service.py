@@ -2,8 +2,10 @@
 
 from pspcz_analyzer.models.amendment_models import AmendmentVote, BillAmendmentData
 from pspcz_analyzer.models.tisk_models import PeriodData
+from pspcz_analyzer.services import amendment_listing
 from pspcz_analyzer.services.amendment_listing import _sd_numbers, law_amendments, list_amendments
 from pspcz_analyzer.services.amendment_service import amendment_mp_votes
+from pspcz_analyzer.services.letter_doubts import checked_letters
 from tests.fixtures.sample_data import (
     make_mp_info,
     make_mp_votes,
@@ -129,6 +131,17 @@ class TestLawAmendments:
         assert result["final_result"] == "accepted"
         assert result["letters"][0]["committee_stance"] == "doporucujici"
 
+    def test_reads_only_the_letters_of_its_own_law(self, monkeypatch):
+        """A page of one law worked out the whole period and froze the site (8: 40 s)."""
+        read: list[int] = []
+        monkeypatch.setattr(
+            amendment_listing,
+            "checked_letters",
+            lambda bill, data: read.append(bill.ct) or checked_letters(bill, data),
+        )
+        law_amendments(_make_data_with_amendments(), schuze=78, bod=1)
+        assert read == [489]
+
 
 class TestAmendmentMpVotes:
     def test_returns_dict_for_existing_vote(self):
@@ -167,3 +180,12 @@ def test_sd_numbers_per_sub_letter() -> None:
     assert _sd_numbers("G2", text) == ["1078"]
     assert _sd_numbers("B1", "B1. SD 1731\n") == ["1731"]
     assert _sd_numbers("G", text) == ["1077", "1078"]
+    # the number on the next line, after an empty one, and two on one line
+    text = "úvod\nB7. Poslanec X\n\nSD 867\nfoo SD\n12 SD 13\nC1\nSD 5, SD 6\nkonec"
+    assert _sd_numbers("C1", text) == ["5"]
+    assert _sd_numbers("D", "úvod\nPoslanec X\n\nSD 867\nfoo SD\n12 SD 13\nkonec") == [
+        "867",
+        "12",
+        "13",
+    ]
+    assert _sd_numbers("D", "bez dokumentu") == []
